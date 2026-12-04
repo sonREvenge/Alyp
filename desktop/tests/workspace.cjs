@@ -8,7 +8,7 @@ const { _electron } = require("playwright-core");
 const { parse } = require("smol-toml");
 
 function readWorkspaceProfile(folder) {
-  const db = new DatabaseSync(path.join(folder, "workspace.sqlite3"), { readOnly: true });
+  const db = new DatabaseSync(path.join(folder, "workspace.sqlite3"), { readOnly: true, timeout: 5000 });
   try {
     return parse(db.prepare("SELECT value FROM workspace WHERE key = 'profile'").get().value);
   } finally {
@@ -102,7 +102,8 @@ test(
     env.XDG_DATA_HOME = folder;
     const data = path.join(folder, "Alyp");
     await mkdir(data);
-    const history = new DatabaseSync(path.join(data, "matches.sqlite3"));
+    const openHistory = () => new DatabaseSync(path.join(data, "matches.sqlite3"), { timeout: 5000 });
+    const history = openHistory();
     history.exec(`
       CREATE TABLE matches (id INTEGER PRIMARY KEY, ended TEXT, brawler TEXT, outcome TEXT, seconds REAL, mode TEXT);
       INSERT INTO matches VALUES (1, '2026-01-01T12:00:00Z', 'Shelly', 'rank-1', 60, 'play');
@@ -270,7 +271,7 @@ test(
           );
         }),
       );
-      const chartHistory = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const chartHistory = openHistory();
       try {
         chartHistory.exec(`
           INSERT INTO matches(id,ended,run,brawler,outcome) VALUES
@@ -334,7 +335,7 @@ test(
       assert.equal(await chart.locator("tbody tr").count(), 1);
       await chart.getByText("One match with a trophy result.").waitFor();
       assert.ok(await chart.getByRole("button", { name: "Older matches" }).isDisabled());
-      const liveHistory = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const liveHistory = openHistory();
       try {
         liveHistory.exec(`
           INSERT INTO matches(id,ended,run,brawler,outcome) VALUES(10123,'2026-01-04','archive','Willow','win');
@@ -350,7 +351,7 @@ test(
       assert.equal(await chart.getByRole("cell", { name: "135", exact: true }).count(), 0);
       await page.keyboard.press("Escape");
       await chart.waitFor({ state: "detached" });
-      const cleanupChart = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const cleanupChart = openHistory();
       try {
         cleanupChart.exec("DELETE FROM match_trophies WHERE match_id >= 10000; DELETE FROM matches WHERE id >= 10000;");
       } finally {
@@ -781,7 +782,7 @@ test(
       await page.getByRole("cell", { name: "Nita", exact: true }).waitFor();
       await page.getByRole("searchbox").fill("Nita");
       await page.getByText("1 match", { exact: true }).waitFor();
-      const extended = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const extended = openHistory();
       const insert = extended.prepare(
         "INSERT INTO matches(ended,brawler,outcome,seconds,mode) VALUES(?,?,?,?,?)",
       );
@@ -1102,7 +1103,7 @@ test(
       assert.ok(
         events.some((event) => event.message === "Previous capture failed"),
       );
-      const logs = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const logs = openHistory();
       logs.exec(`WITH RECURSIVE seq(n) AS (
         SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<200
       ) INSERT INTO session_events(run, recorded, serial, mode, level, message)
@@ -1112,7 +1113,7 @@ test(
       await page.getByRole("button", { name: "Older", exact: true }).click();
       await page.getByText("Previous capture failed", { exact: true }).waitFor();
       assert.equal(await consoleOutput.locator(".console-message").count(), 2);
-      const writer = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const writer = openHistory();
       try {
         writer.exec("INSERT INTO session_events(run, recorded, serial, mode, level, message) VALUES ('next', '2026-01-02', 'test-device', 'play', 'info', 'Frame 201')");
       } finally {
@@ -1927,7 +1928,7 @@ test(
       await page.getByRole("alert").filter({ hasText: "Older trace is in use." }).waitFor();
       await page.getByText("No frames were saved for replay.", { exact: true }).waitFor();
       const keptLine = await page.getByText("Frame 190", { exact: true }).elementHandle();
-      const eventWriter = new DatabaseSync(path.join(data, "matches.sqlite3"));
+      const eventWriter = openHistory();
       try {
         eventWriter.exec("INSERT INTO session_events(run, recorded, serial, mode, level, message) VALUES ('later', '2026-01-02T12:00:00Z', 'test-device', 'play', 'info', 'Next run started')");
       } finally {
