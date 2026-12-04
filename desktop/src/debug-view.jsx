@@ -140,6 +140,7 @@ export function Debug({ preview, status: session, statusError, task, api }) {
                     "Inference"}
                 </span>
                 {timings.vision_ms != null && <span>{timings.vision_ms} ms vision</span>}
+                {timings.arrival_age_ms != null && <span>{timings.arrival_age_ms} ms before processing</span>}
                 {timings.decision_ms != null && <span>{timings.decision_ms} ms decision</span>}
                 {timings.ocr_ms != null && <span>{timings.ocr_ms} ms last menu read</span>}
                 {current.frame_age_ms != null

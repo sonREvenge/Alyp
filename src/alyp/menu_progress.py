@@ -19,7 +19,7 @@ from .lobby import (
     showdown_title,
     trophy_count,
 )
-from .settings import TRIO_SHOWDOWN, brawler_key
+from .settings import SHOWDOWN_MODES, TRIO_SHOWDOWN, brawler_key
 
 PLAYER_REACQUIRE_SECONDS = 0.18
 INTRO_SCAN_INTERVAL = 0.20
@@ -87,6 +87,8 @@ class MenuProgress:
         self.in_lobby = False
         self.friendly_target_blocked = False
         self.game_mode = settings.game_mode
+        self.friendly_match = False
+        self.showdown_hud = False
         self.rematch = None
         self.result_seen = float("-inf")
         self.last_read = self.next_scan = float("-inf")
@@ -132,6 +134,7 @@ class MenuProgress:
         )
 
     def reset_lobby(self):
+        self.showdown_hud = False
         self.friendly_target_blocked = False
         self.lobby = Lobby()
         self.reset_intro()
@@ -151,6 +154,11 @@ class MenuProgress:
         self.intro_pending = False
         self.intro_clear_at = None
         self.last_intro_read = float("-inf")
+        self.retry_without_ocr = False
+
+    @property
+    def showdown(self):
+        return self.game_mode in SHOWDOWN_MODES or (self.game_mode == "auto" and self.showdown_hud)
 
     def read_words(self, frame):
         started = time.perf_counter()
@@ -159,22 +167,36 @@ class MenuProgress:
         return words
 
     def note_intro(self, words):
+        if self.game_mode == "auto":
+            hud = " ".join(w.text for w in words if w.point[0] < 0.35 and w.point[1] < 0.18)
+            if any(label in hud for label in ("teams left", "brawlers left", "equipes restantes", "survivants restants")):
+                self.showdown_hud = True
         if not match_intro(words):
             return False
+        if self.settings.game_mode == "auto":
+            title = game_mode_title([w for w in words if 0.35 <= w.point[0] <= 0.65 and 0.35 <= w.point[1] <= 0.58])
+            if title:
+                self.game_mode = title
         self.intro_pending = True
         self.intro_clear_at = None
         return True
 
-    def wait_for_intro(self, frame, captured_at):
+    def wait_for_intro(self, frame, captured_at, *, replay=False):
         if self.matches.start is not None:
             return False
+        if self.retry_without_ocr:
+            self.retry_without_ocr = False
+            return False
         if captured_at - self.last_intro_read >= INTRO_SCAN_INTERVAL:
-            self.last_intro_read = captured_at
-            if not self.note_intro(self.read_words(frame)) and self.intro_pending:
+            found = self.note_intro(self.read_words(frame))
+            finished = captured_at if replay else time.monotonic()
+            if not found and self.intro_pending:
                 if self.intro_clear_at is None:
                     self.intro_clear_at = captured_at
                 elif captured_at - self.intro_clear_at >= INTRO_SCAN_INTERVAL:
                     self.reset_intro()
+            self.last_intro_read = finished
+            self.retry_without_ocr = not self.intro_pending and finished - captured_at >= self.settings.max_frame_age
         return self.intro_pending
 
     def menu_templates(self):
@@ -184,7 +206,7 @@ class MenuProgress:
             self.templates = MenuTemplates()
         return self.templates
 
-    def classify(self, frame, now, *, combat=False):
+    def classify(self, frame, now, *, combat=False, player_visible=False):
         interval = (
             COMBAT_MENU_SCAN_INTERVAL
             if combat and self.matches.start is not None and self.screen is None
@@ -193,6 +215,8 @@ class MenuProgress:
         if frame is not None and now - self.screen_at >= interval:
             self.screen = self.menu_templates().find(frame)
             self.screen_at = now
+        if self.screen and self.screen.label == "Exit Showdown" and (player_visible or self.friendly_match):
+            return None
         return self.screen
 
     def idle_reconnect(self, frame, now, *, recognized=False):
@@ -372,6 +396,7 @@ class MenuProgress:
         home = find(words, ("play", "jouer"), (0.53, 0.62, 1, 1)) if group in (None, "lobby") else None
         self.in_lobby = home is not None and outcome is None
         if self.in_lobby:
+            self.showdown_hud = False
             self.last_progress = now
             self.reset_intro()
         else:
@@ -408,6 +433,8 @@ class MenuProgress:
         if not self.matches.complete and (outcome or self.in_lobby):
             self._save(self.matches.finish, outcome or "unknown", now, game_mode=result_mode)
         friendly = self.in_lobby and friendly_lobby(words)
+        if self.in_lobby:
+            self.friendly_match = friendly
         if self.in_lobby and self.lobby.selected and self.matches.pending_trophies is not None:
             match_id, brawler = self.matches.pending_trophies
             if friendly or brawler_key(self.lobby.selected) != brawler_key(brawler):

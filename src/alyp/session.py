@@ -22,7 +22,7 @@ from .history import Matches, history_db
 from .lobby import Reader, connection_panel
 from .menu_progress import REWARD_HOLD_SECONDS, MenuProgress, hold_reward, tap_reward
 from .recording import Recorder
-from .settings import BRAWL_BALL, MENU_FRAME_MAX_AGE, SHOWDOWN_MODES
+from .settings import BRAWL_BALL, MENU_FRAME_MAX_AGE
 from .strategy import Strategy
 
 
@@ -349,6 +349,7 @@ def run(
                 raw_frame = frame
                 raw_frame.flags.writeable = False
                 cycle_start = time.perf_counter()
+                arrival_age_ms = round((time.monotonic() - stamp) * 1000)
                 last_frame = stamp
                 if (
                     abs(
@@ -396,9 +397,8 @@ def run(
 
                 entry_index = min(matches.index + 1, len(matches.entries))
                 entry = matches.entries[entry_index - 1]
-                game_mode = menus.game_mode
                 labels = {obj.label for obj in objects}
-                in_battle = "player" in labels and menus.classify(frame, now, combat="enemy" in labels) is None
+                in_battle = "player" in labels and menus.classify(frame, now, combat="enemy" in labels, player_visible=True) is None
                 if (
                     now - stamp >= max(settings.max_frame_age, MENU_FRAME_MAX_AGE)
                     or matches.complete or menus.waiting_for_selection or menus.friendly_target_blocked
@@ -418,6 +418,7 @@ def run(
                     and not (selection_required or await_lobby) and fresh()
                 )
                 intro = check_intro and menus.wait_for_intro(frame, stamp)
+                game_mode = menus.game_mode
                 controls_blocked = intro or selection_required or await_lobby is not None
                 decision_start = time.perf_counter()
                 decision = strategy.decide(
@@ -430,7 +431,7 @@ def run(
                     entry.projectile_speed,
                     entry.lob,
                     entry.retreat_range,
-                    showdown_frame=frame if game_mode in SHOWDOWN_MODES else None,
+                    showdown_frame=frame if menus.showdown else None,
                     brawl_ball_frame=frame if game_mode == BRAWL_BALL else None,
                     captured_at=stamp,
                     custom_priorities=settings.custom_priorities,
@@ -608,7 +609,8 @@ def run(
                         {
                             "vision_ms": vision_ms,
                             "decision_ms": round(decision_ms, 2),
-                            "ocr_ms": None if in_battle and phase != "match-intro" else menus.ocr_ms,
+                            "ocr_ms": menus.ocr_ms if check_intro or not in_battle else None,
+                            "arrival_age_ms": arrival_age_ms,
                             "capture": frames.last_backend,
                             "capture_size": (raw_frame.shape[1], raw_frame.shape[0]),
                             "provider": vision.provider,
@@ -635,6 +637,7 @@ def run(
                             "captured": stamp,
                             "entry": entry_index,
                             "game_mode": game_mode,
+                            "showdown_hud": menus.showdown_hud,
                             "decision": asdict(decision),
                             "objects": [asdict(obj) for obj in objects],
                             "state": previous,

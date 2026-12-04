@@ -25,6 +25,7 @@ class Sample:
     settings: Settings
     queue_index: int = 0
     mode: str = "auto"
+    showdown_hud: bool = False
 
     def decide(self, strategy, objects, terrain, now):
         entry = self.settings.queue[self.queue_index]
@@ -33,7 +34,7 @@ class Sample:
             objects, terrain, frame.shape[1] / frame.shape[0], now,
             entry.style, entry.reach, entry.projectile_speed, entry.lob, entry.retreat_range,
             captured_at=self.captured, custom_priorities=self.settings.custom_priorities,
-            showdown_frame=frame if self.mode in SHOWDOWN_MODES else None,
+            showdown_frame=frame if self.mode in SHOWDOWN_MODES or (self.mode == "auto" and self.showdown_hud) else None,
             brawl_ball_frame=frame if self.mode == BRAWL_BALL else None,
         )
 
@@ -63,7 +64,8 @@ def images(source):
                 elif isinstance(event.get("trio_showdown"), bool):
                     mode = TRIO_SHOWDOWN if event["trio_showdown"] else "auto"
                 cropped = Surface(frame.shape, settings.viewport).crop(frame)
-                yield Sample(cropped, event.get("captured", processed_at), processed_at, settings, entry - 1, mode)
+                yield Sample(cropped, event.get("captured", processed_at), processed_at, settings, entry - 1, mode,
+                             event.get("showdown_hud") is True)
         return
     import av
 

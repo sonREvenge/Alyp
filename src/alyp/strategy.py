@@ -7,7 +7,7 @@ import numpy as np
 from . import _navigation
 from ._navigation import escape_goals, escape_path, line_clear, route_to_any
 from ._navigation import intercept as intercept
-from ._vision_native import ball_possession_glow, gas_centroid
+from ._vision_native import ball_possession_glow, gas_direction
 from .settings import CUSTOM_PRIORITIES
 
 MOVEMENT_BLOCKERS = np.zeros(256, np.float32)
@@ -60,19 +60,13 @@ def nearby_gas(frame, player):
     height, width = frame.shape[:2]
     px, py = round(player[0] * width), round(player[1] * height)
     radius = max(1, round(height * 0.18))
-    region = frame[
-        max(0, py - radius) : min(height, py + radius),
-        max(0, px - radius) : min(width, px + radius),
-    ]
-    small = cv2.resize(region, (48, 48), interpolation=cv2.INTER_AREA)
-    center = gas_centroid(small)
-    if center is None:
+    left, top = max(0, px - radius), max(0, py - radius)
+    region = frame[top : py + radius, left : px + radius]
+    direction = gas_direction(region, px - left, py - top)
+    if direction is None:
         return None
-    dx = (center[0] - 23.5) * region.shape[1] / 48
-    dy = (center[1] - 23.5) * region.shape[0] / 48
-    if hypot(dx, dy) < radius * 0.15:
-        return None
-    return (px + dx) / width, (py + dy) / height
+    dx, dy = direction
+    return (px + radius * dx) / width, (py + radius * dy) / height
 
 
 class Strategy:

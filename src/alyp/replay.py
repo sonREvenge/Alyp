@@ -17,7 +17,7 @@ from .lobby import connection_panel
 from .menu_progress import REWARD_HOLD_SECONDS, MenuProgress
 from .recording import recorded_frames
 from .session import Update, overlay
-from .settings import BRAWL_BALL, GAME_MODES, SHOWDOWN_MODES, TRIO_SHOWDOWN, load, parse
+from .settings import BRAWL_BALL, GAME_MODES, TRIO_SHOWDOWN, load, parse
 from .strategy import Strategy
 from .vision import Vision, letterbox
 
@@ -143,6 +143,8 @@ def replay(args):
                 if not args.config:
                     mode = recorded.get("game_mode")
                     legacy = recorded.get("trio_showdown")
+                    if "showdown_hud" in recorded:
+                        menus.showdown_hud = recorded["showdown_hud"] is True
                     if mode in GAME_MODES:
                         menus.game_mode = mode
                     elif isinstance(legacy, bool):
@@ -162,8 +164,8 @@ def replay(args):
             )
             h, w = frame.shape[:2]
             labels = {obj.label for obj in objects}
-            in_battle = "player" in labels and menus.classify(frame, now, combat="enemy" in labels) is None
-            intro = not still and in_battle and menus.wait_for_intro(frame, captured_at)
+            in_battle = "player" in labels and menus.classify(frame, now, combat="enemy" in labels, player_visible=True) is None
+            intro = not still and in_battle and menus.wait_for_intro(frame, captured_at, replay=True)
             plan = strategy.decide(
                 () if intro else objects,
                 None if intro else terrain,
@@ -174,7 +176,7 @@ def replay(args):
                 entry.projectile_speed,
                 entry.lob,
                 entry.retreat_range,
-                showdown_frame=frame if menus.game_mode in SHOWDOWN_MODES else None,
+                showdown_frame=frame if menus.showdown else None,
                 brawl_ball_frame=frame if menus.game_mode == BRAWL_BALL else None,
                 captured_at=captured_at,
                 custom_priorities=settings.custom_priorities,

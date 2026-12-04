@@ -142,23 +142,30 @@ bool ball_possession_glow(const Image& image) {
     return band(0.74, 0.98, 0.24, 0.72) && band(0.08, 0.32, 0.22, 0.44);
 }
 
-std::optional<Point> gas_centroid(const Image& image) {
+std::optional<Point> gas_direction(const Image& image, Coord px, Coord py) {
     const auto frame = pixels(image);
     const HsvRange gas{30, 57, 90, 114, 221, 235};
-    Coord count = 0, sum_x = 0, sum_y = 0;
+    Coord left = 0, top = 0, total = 0;
     py::gil_scoped_release unlocked;
     for (Coord y = 0; y < frame.height; ++y) {
         const auto* row = frame.data + y * frame.row_stride;
         for (Coord x = 0; x < frame.width; ++x) {
             const auto* p = row + x * frame.pixel_stride;
             if (!gas.matches(p[0], p[frame.channel_stride], p[2 * frame.channel_stride])) continue;
-            ++count;
-            sum_x += x;
-            sum_y += y;
+            left += x < px;
+            top += y < py;
+            ++total;
         }
     }
-    if (count == 0 || count < frame.width * frame.height * 0.12) return std::nullopt;
-    return Point{double(sum_x) / count, double(sum_y) / count};
+    if (total == 0 || total < frame.width * frame.height * 0.12) return std::nullopt;
+    const auto difference = [total](Coord before, Coord split, Coord length, Coord cross) {
+        if (split <= 0 || split >= length) return 0.0;
+        return double(total - before) / ((length - split) * cross) - double(before) / (split * cross);
+    };
+    const double dx = difference(left, px, frame.width, frame.height);
+    const double dy = difference(top, py, frame.height, frame.width);
+    if (std::hypot(dx, dy) < 0.12) return std::nullopt;
+    return Point{dx, dy};
 }
 
 struct ColorStats {
@@ -233,6 +240,6 @@ bool connection_panel(const Image& image) {
 void bind_hud(py::module_& module) {
     module.def("charged", &charged, py::arg("frame"), py::arg("point"), py::arg("hue"), py::arg("radius") = 0.035);
     module.def("ball_possession_glow", &ball_possession_glow);
-    module.def("gas_centroid", &gas_centroid);
+    module.def("gas_direction", &gas_direction);
     module.def("connection_panel", &connection_panel);
 }
