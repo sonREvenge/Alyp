@@ -1,0 +1,42 @@
+# Alyp
+
+![Alyp dashboard showing the connected emulator and brawler queue](assets/dashboard.png)
+
+A Brawl Stars bot for Android phones and emulators. Alyp reads the game screen over ADB and runs the vision models on your PC.
+
+## Run on Windows
+
+Download the [Windows ZIP](https://github.com/sonREvenge/BS-autofarm/releases/latest/download/Alyp-windows-x64.zip), extract it and open `Alyp.exe`. The ZIP includes the app and models. For ADB, use Android platform-tools or your emulator’s bundled executable. Set `ALYP_ADB` if Alyp cannot find it.
+
+1. Enable USB debugging on your phone or ADB in your emulator. Open Brawl Stars in landscape and choose an event.
+2. In **Brawlers**, add a brawler and set a target. To bring Colt to 1,000 trophies, set **Trophies** to `1000` and leave **Matches** and **Wins** at `0`. Use matches or wins for Friendly Battle.
+3. In **Dashboard**, select your device and click **Start**. **Automatic** reads the game mode from the lobby. A manual selection sets combat behavior for the whole queue. Profile edits apply the next time you start.
+
+## Usage
+
+The Windows x64 build includes CUDA, DirectML and CPU inference. Leave **Inference device** on **Automatic**. On NVIDIA, Alyp tries CUDA when the driver and CUDA 12 / cuDNN 9 libraries are available. Otherwise it uses DirectML on a compatible NVIDIA, AMD or Intel GPU, with CPU fallback. **Debug** shows the active engine during a session.
+
+- **Push all to** builds a queue from your player tag, API key and trophy target. Brawlers already at the target are skipped. Open the same account in the game.
+- **History** shows match results and trophy changes. **Logs** shows session events. **Debug** shows the bot’s current view during a session.
+- **Settings → Integrations** connects Discord or Telegram. Use `/alyp action:start` in Discord or `/start` in Telegram to start the current queue.
+- **Settings → Data** opens your saved files. To keep profiles and history with the portable app, create an `Alyp-data` folder next to `Alyp.exe` before launch. Keep it when updating.
+
+## Build
+
+Use Python 3.11+, a C++17 compiler and Node.js 24. From the repository root, with a Python virtual environment active, run
+
+```sh
+python -m pip install ".[discord]"
+npm ci --prefix desktop
+npm run setup --prefix desktop
+npm run build --prefix desktop
+alyp desktop
+```
+
+Run the desktop tests with `npm test --prefix desktop`.
+
+To build the Windows ZIP, use Python 3.12 x64, Node.js 24, CMake and the Visual Studio C++ tools. Run `.\tools\package.ps1`. The output is `dist/Alyp-windows-x64.zip`.
+
+## Credits
+
+Vision models by [AngelFireLA](https://github.com/AngelFireLA/BrawlStarsBotMaking). Brawler portraits and menu references from [PylaAI](https://github.com/PylaAI/PylaAI). Desktop UI components adapted from [T3 Code](https://github.com/pingdotgg/t3code).

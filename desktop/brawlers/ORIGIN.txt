@@ -1,0 +1,3 @@
+Brawler portrait images are reproduced from the user's PylaAI Public v0.8.20 installation, api/assets/brawler_icons. PylaAI distributes its project under CC BY-NC 4.0; the license is included here. Character names and images belong to their respective rights holders. Catalog display and queue integration are implemented in Alyp.
+
+Combat defaults in assets/brawlers.json derive from cfg/brawlers_info.json in the same installation. Pixel ranges are normalized against the original 1080-pixel screen height. Super ranges beyond two screen heights are capped at the profile limit. Held attacks use the original charge duration. User profile fields override these defaults.

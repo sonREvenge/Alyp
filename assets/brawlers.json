@@ -1,0 +1,1298 @@
+[
+  {
+    "name": "Shelly",
+    "icon": "shelly.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.4537,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Colt",
+    "icon": "colt.png",
+    "combat": {
+      "reach": 0.50556,
+      "super_reach": 0.65185,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3
+    }
+  },
+  {
+    "name": "Bull",
+    "icon": "bull.png",
+    "combat": {
+      "reach": 0.31574,
+      "super_reach": 0.65185,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.19444
+    }
+  },
+  {
+    "name": "Brock",
+    "icon": "brock.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.49352,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Rico",
+    "icon": "rico.png",
+    "combat": {
+      "reach": 0.57222,
+      "super_reach": 0.78981,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.35185
+    }
+  },
+  {
+    "name": "Spike",
+    "icon": "spike.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.4537,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Barley",
+    "icon": "barley.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.55278,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "Jessie",
+    "icon": "jessie.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Nita",
+    "icon": "nita.png",
+    "combat": {
+      "reach": 0.35556,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.21852
+    }
+  },
+  {
+    "name": "Dynamike",
+    "icon": "dynamike.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.43426,
+      "lob": true,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "El Primo",
+    "icon": "elprimo.png",
+    "combat": {
+      "reach": 0.17778,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Mortis",
+    "icon": "mortis.png",
+    "combat": {
+      "reach": 0.15741,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Crow",
+    "icon": "crow.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.51296,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Poco",
+    "icon": "poco.png",
+    "combat": {
+      "reach": 0.41481,
+      "super_reach": 0.55278,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.25463
+    }
+  },
+  {
+    "name": "Bo",
+    "icon": "bo.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.51296,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Piper",
+    "icon": "piper.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.51296,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Pam",
+    "icon": "pam.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Tara",
+    "icon": "tara.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.39444,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.29167
+    }
+  },
+  {
+    "name": "Darryl",
+    "icon": "darryl.png",
+    "combat": {
+      "reach": 0.35556,
+      "super_reach": 0.41481,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.21852
+    }
+  },
+  {
+    "name": "Penny",
+    "icon": "penny.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.29167
+    }
+  },
+  {
+    "name": "Frank",
+    "icon": "frank.png",
+    "combat": {
+      "reach": 0.35556,
+      "super_reach": 0.41481,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.21852
+    }
+  },
+  {
+    "name": "Tick",
+    "icon": "tick.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.19722,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Leon",
+    "icon": "leon.png",
+    "combat": {
+      "reach": 0.57222,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.35185
+    }
+  },
+  {
+    "name": "Rosa",
+    "icon": "rosa.png",
+    "combat": {
+      "reach": 0.21667,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Carl",
+    "icon": "carl.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Bibi",
+    "icon": "bibi.png",
+    "combat": {
+      "reach": 0.21667,
+      "super_reach": 2,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "8-Bit",
+    "icon": "8bit.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Sandy",
+    "icon": "sandy.png",
+    "combat": {
+      "reach": 0.35556,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.21852
+    }
+  },
+  {
+    "name": "Bea",
+    "icon": "bea.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Emz",
+    "icon": "emz.png",
+    "combat": {
+      "reach": 0.39444,
+      "super_reach": 0.33611,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.24259
+    }
+  },
+  {
+    "name": "Mr. P",
+    "icon": "mrp.png",
+    "combat": {
+      "reach": 0.41481,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.25463
+    }
+  },
+  {
+    "name": "Max",
+    "icon": "max.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Jacky",
+    "icon": "jacky.png",
+    "combat": {
+      "reach": 0.19722,
+      "super_reach": 0.43,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Gale",
+    "icon": "gale.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Nani",
+    "icon": "nani.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Sprout",
+    "icon": "sprout.png",
+    "combat": {
+      "reach": 0.2963,
+      "super_reach": 0.4537,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.18148
+    }
+  },
+  {
+    "name": "Surge",
+    "icon": "surge.png",
+    "combat": {
+      "reach": 0.39444,
+      "super_reach": 0.19722,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.18519
+    }
+  },
+  {
+    "name": "Colette",
+    "icon": "colette.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.65185,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Amber",
+    "icon": "amber.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Lou",
+    "icon": "lou.png",
+    "combat": {
+      "reach": 0.55278,
+      "super_reach": 0.4537,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.33981
+    }
+  },
+  {
+    "name": "Byron",
+    "icon": "byron.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Edgar",
+    "icon": "edgar.png",
+    "combat": {
+      "reach": 0.11852,
+      "super_reach": 0.39444,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Stu",
+    "icon": "stu.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.13796,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Belle",
+    "icon": "belle.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.63148,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Squeak",
+    "icon": "squeak.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.49352,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Grom",
+    "icon": "grom.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.49352,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Buzz",
+    "icon": "buzz.png",
+    "combat": {
+      "reach": 0.15741,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Griff",
+    "icon": "griff.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Ash",
+    "icon": "ash.png",
+    "combat": {
+      "reach": 0.27593,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Meg",
+    "icon": "meg.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.25648,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.25
+    }
+  },
+  {
+    "name": "Lola",
+    "icon": "lola.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Fang",
+    "icon": "fang.png",
+    "combat": {
+      "reach": 0.15741,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Eve",
+    "icon": "eve.png",
+    "combat": {
+      "reach": 0.55278,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.33981
+    }
+  },
+  {
+    "name": "Janet",
+    "icon": "janet.png",
+    "combat": {
+      "reach": 0.23704,
+      "super_reach": 0.13796,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Bonnie",
+    "icon": "bonnie.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Otis",
+    "icon": "otis.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Gus",
+    "icon": "gus.png",
+    "combat": {
+      "reach": 0.55278,
+      "super_reach": 0.55278,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.33981
+    }
+  },
+  {
+    "name": "Buster",
+    "icon": "buster.png",
+    "combat": {
+      "reach": 0.31574,
+      "super_reach": 0.17778,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.19444
+    }
+  },
+  {
+    "name": "Chester",
+    "icon": "chester.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.375,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Gray",
+    "icon": "gray.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.39444,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Mandy",
+    "icon": "mandy.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 2,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "R-T",
+    "icon": "rt.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Willow",
+    "icon": "willow.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.49352,
+      "lob": true,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "Maisie",
+    "icon": "maisie.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.28704
+    }
+  },
+  {
+    "name": "Hank",
+    "icon": "hank.png",
+    "combat": {
+      "reach": 0.62963,
+      "super_reach": 0.43,
+      "lob": true,
+      "super_lob": false,
+      "hold_seconds": 3,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Cordelius",
+    "icon": "cordelius.png",
+    "combat": {
+      "reach": 0.31574,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.19444
+    }
+  },
+  {
+    "name": "Doug",
+    "icon": "doug.png",
+    "combat": {
+      "reach": 0.19722,
+      "super_reach": 0.55278,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Pearl",
+    "icon": "pearl.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.19722,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Chuck",
+    "icon": "chuck.png",
+    "combat": {
+      "reach": 0.39444,
+      "super_reach": 0.39444,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.24259
+    }
+  },
+  {
+    "name": "Charlie",
+    "icon": "charlie.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Mico",
+    "icon": "mico.png",
+    "combat": {
+      "reach": 0.23704,
+      "super_reach": 0.43,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Kit",
+    "icon": "kit.png",
+    "combat": {
+      "reach": 0.21667,
+      "super_reach": 0.39444,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Melodie",
+    "icon": "melodie.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.31574,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.29167
+    }
+  },
+  {
+    "name": "Angelo",
+    "icon": "angelo.png",
+    "combat": {
+      "reach": 0.59259,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 3,
+      "retreat_range": 0.36389
+    }
+  },
+  {
+    "name": "Draco",
+    "icon": "draco.png",
+    "combat": {
+      "reach": 0.23704,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Lily",
+    "icon": "lily.png",
+    "combat": {
+      "reach": 0.11852,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Berry",
+    "icon": "berry.png",
+    "combat": {
+      "reach": 0.375,
+      "super_reach": 0.49352,
+      "lob": true,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.23056
+    }
+  },
+  {
+    "name": "Clancy",
+    "icon": "clancy.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.33519,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Sam",
+    "icon": "sam.png",
+    "combat": {
+      "reach": 0.17778,
+      "super_reach": 0.51296,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Moe",
+    "icon": "moe.png",
+    "combat": {
+      "reach": 0.2963,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.18148
+    }
+  },
+  {
+    "name": "Gene",
+    "icon": "gene.png",
+    "combat": {
+      "reach": 0.33519,
+      "super_reach": 0.4537,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.20648
+    }
+  },
+  {
+    "name": "Ruffs",
+    "icon": "ruffs.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.4537,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Juju",
+    "icon": "juju.png",
+    "combat": {
+      "reach": 0.375,
+      "super_reach": 0.2963,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.23056
+    }
+  },
+  {
+    "name": "Shade",
+    "icon": "shade.png",
+    "combat": {
+      "reach": 0.21667,
+      "super_reach": 0.19722,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Larry & Lawrie",
+    "icon": "larrylawrie.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.2963,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "Kenji",
+    "icon": "kenji.png",
+    "combat": {
+      "reach": 0.21667,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Ollie",
+    "icon": "ollie.png",
+    "combat": {
+      "reach": 0.375,
+      "super_reach": 0.33519,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.23056
+    }
+  },
+  {
+    "name": "Meeple",
+    "icon": "meeple.png",
+    "combat": {
+      "reach": 0.4537,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.2787
+    }
+  },
+  {
+    "name": "Finx",
+    "icon": "finx.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Lumi",
+    "icon": "lumi.png",
+    "combat": {
+      "reach": 0.51296,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.31574
+    }
+  },
+  {
+    "name": "Alli",
+    "icon": "alli.png",
+    "combat": {
+      "reach": 0.17778,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Kaze",
+    "icon": "kaze.png",
+    "combat": {
+      "reach": 0.15741,
+      "super_reach": 0.43426,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Jaeyong",
+    "icon": "jaeyong.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Trunk",
+    "icon": "trunk.png",
+    "combat": {
+      "reach": 0.19722,
+      "super_reach": 0.41481,
+      "lob": true,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Ziggy",
+    "icon": "ziggy.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.78981,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "Mina",
+    "icon": "mina.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.41481,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.18148
+    }
+  },
+  {
+    "name": "Gigi",
+    "icon": "gigi.png",
+    "combat": {
+      "reach": 0.13796,
+      "super_reach": 0.43426,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Pierce",
+    "icon": "pierce.png",
+    "combat": {
+      "reach": 0.56852,
+      "super_reach": 0.29167,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.28241
+    }
+  },
+  {
+    "name": "Glowy",
+    "icon": "glowy.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.33519,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.29167
+    }
+  },
+  {
+    "name": "Sirius",
+    "icon": "sirius.png",
+    "combat": {
+      "reach": 0.43426,
+      "super_reach": 0.59259,
+      "lob": true,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.26667
+    }
+  },
+  {
+    "name": "Najia",
+    "icon": "najia.png",
+    "combat": {
+      "reach": 0.75,
+      "super_reach": 0.31574,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.21852
+    }
+  },
+  {
+    "name": "Damian",
+    "icon": "damian.png",
+    "combat": {
+      "reach": 0.15741,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Bolt",
+    "icon": "bolt.png",
+    "combat": {
+      "reach": 0.925,
+      "super_reach": 0.43,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.0
+    }
+  },
+  {
+    "name": "Starr Nova",
+    "icon": "starrnova.png",
+    "combat": {
+      "reach": 0.33611,
+      "super_reach": 0.25648,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.20648
+    }
+  },
+  {
+    "name": "Nori",
+    "icon": "nori.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.59259,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  },
+  {
+    "name": "Wendy",
+    "icon": "wendy.png",
+    "combat": {
+      "reach": 0.47407,
+      "super_reach": 0.2963,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.29167
+    }
+  },
+  {
+    "name": "Cosmo",
+    "icon": "cosmo.png",
+    "combat": {
+      "reach": 0.53333,
+      "super_reach": 0.55278,
+      "lob": false,
+      "super_lob": false,
+      "hold_seconds": 0,
+      "retreat_range": 0.32778
+    }
+  },
+  {
+    "name": "Vince",
+    "icon": "vince.png",
+    "combat": {
+      "reach": 0.49352,
+      "super_reach": 0.53333,
+      "lob": false,
+      "super_lob": true,
+      "hold_seconds": 0,
+      "retreat_range": 0.3037
+    }
+  }
+]

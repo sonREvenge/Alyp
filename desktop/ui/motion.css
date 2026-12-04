@@ -1,0 +1,108 @@
+:is([data-slot="select-trigger"], [data-slot="checkbox"]):hover:not(:disabled, [data-disabled]),
+[data-slot="select-trigger"][aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--ring) 55%, var(--field-border));
+}
+[data-slot="select-trigger"][aria-expanded="true"] [data-slot="select-icon"] {
+  rotate: 180deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --motion-control: 130ms;
+    --motion-surface: 180ms;
+    --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+
+  :is(
+    [data-slot="button"],
+    [data-slot="sidebar-menu-button"],
+    [data-slot="select-trigger"],
+    [data-slot="select-item"],
+    [data-slot="checkbox"],
+    .brawler-catalog button,
+    .queue-tile,
+    .queue-tile-main,
+    .theme-choice,
+    .file-row
+  ) {
+    transition-property: background-color, border-color, color, box-shadow, scale;
+    transition-duration: var(--motion-control);
+    transition-timing-function: var(--motion-ease);
+  }
+
+  [data-slot="button"]:active:not(:disabled, [aria-disabled="true"], [aria-haspopup]) {
+    scale: 0.97;
+  }
+
+  :is([data-slot="sidebar-menu-button"] > svg, .queue-pencil) {
+    transition: color var(--motion-control), translate var(--motion-control) var(--motion-ease);
+  }
+  :is([data-slot="select-icon"], .disclosure-chevron) {
+    transition: rotate var(--motion-surface) var(--motion-ease);
+  }
+  :is(.brawler-catalog img, .queue-tile-main img, .theme-sample-workspace) {
+    transition: scale var(--motion-surface) var(--motion-ease);
+  }
+
+  @media (hover: hover) {
+    [data-slot="sidebar-menu-button"]:hover > svg {
+      translate: 2px 0;
+    }
+    .queue-tile-main:hover:not(:disabled) .queue-pencil {
+      color: var(--foreground);
+      translate: -2px 0;
+    }
+    .queue-tile-main:hover:not(:disabled) img {
+      scale: 1.06;
+    }
+    .brawler-catalog button:hover:not(:disabled) img {
+      scale: 1.09;
+    }
+    .theme-choice:hover .theme-sample-workspace {
+      scale: 1.045;
+    }
+  }
+  .brawler-catalog button:active:not(:disabled) img {
+    scale: 0.96;
+  }
+
+  :is([data-slot="select-popup"], [data-slot="popover-popup"], [data-slot="dialog-popup"]) {
+    transition: opacity var(--motion-surface) var(--motion-ease),
+      scale var(--motion-surface) var(--motion-ease),
+      translate var(--motion-surface) var(--motion-ease);
+  }
+  :is([data-slot="select-popup"], [data-slot="popover-popup"]):is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    scale: 0.98;
+  }
+  [data-slot="dialog-backdrop"] {
+    transition: opacity var(--motion-surface) ease-out;
+  }
+
+  .disclosure-content {
+    interpolate-size: allow-keywords;
+    transition: height var(--motion-surface) var(--motion-ease),
+      opacity var(--motion-control) ease-out,
+      visibility var(--motion-surface);
+  }
+
+  :is(.dashboard-content > h1, .workspace > .page:not(.dashboard, .settings-page), .welcome-panel) {
+    animation: content-in var(--motion-surface) var(--motion-ease);
+  }
+  .settings-content {
+    animation: settings-in var(--motion-surface) var(--motion-ease);
+  }
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0.74;
+    translate: 0 4px;
+  }
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0.74;
+  }
+}

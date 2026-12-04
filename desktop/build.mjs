@@ -1,0 +1,62 @@
+import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, copyFile, cp, rename, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+process.chdir(fileURLToPath(new URL(".", import.meta.url)));
+
+const stage = await mkdtemp(path.join(process.cwd(), ".renderer-build-"));
+const next = path.join(stage, "next");
+const previous = path.join(stage, "previous");
+let keepBackup = false;
+try {
+  await mkdir(next);
+  await build({
+    absWorkingDir: process.cwd(),
+    entryPoints: ["src/app.jsx"],
+    outfile: path.join(next, "app.js"),
+    bundle: true,
+    minify: true,
+    jsx: "automatic",
+    platform: "browser",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/@tailwindcss/cli/dist/index.mjs",
+      "-i",
+      "style.css",
+      "-o",
+      path.join(next, "style.css"),
+      "--minify",
+    ],
+    { stdio: "inherit" },
+  );
+  for (const file of ["index.html", "brand.png", "welcome.webp"])
+    await copyFile(file, path.join(next, file));
+  for (const directory of ["wallpapers", "brawlers"])
+    await cp(directory, path.join(next, directory), { recursive: true });
+  let backedUp = false;
+  try {
+    await rename("out", previous);
+    backedUp = true;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  try {
+    await rename(next, "out");
+  } catch (error) {
+    if (backedUp) {
+      try {
+        await rename(previous, "out");
+      } catch (restoreError) {
+        keepBackup = true;
+        throw new AggregateError([error, restoreError], "Previous renderer is at " + previous);
+      }
+    }
+    throw error;
+  }
+} finally {
+  if (!keepBackup) await rm(stage, { recursive: true, force: true });
+}

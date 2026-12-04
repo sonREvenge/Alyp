@@ -1,0 +1,397 @@
+﻿import React, { useEffect, useRef, useState } from "react";
+import { Info } from "lucide-react";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { IconButton } from "../ui/IconButton";
+import { Dropdown } from "./dropdown";
+import { DateField } from "./date-field";
+import { BrawlerHistory } from "./history-brawlers";
+import { TrophyHistory } from "./trophy-history";
+import { PanelState } from "./panel-state";
+import { errorMessage } from "./error-message";
+import { recordedDuration, recordedTime } from "./history-time";
+import { matchResult } from "./history-result";
+import { gameModes } from "./profile";
+
+const gameModeNames = new Map(gameModes);
+
+function MatchDetails({ match, onClose, finalFocus }) {
+  const { details = {}, trophies } = match;
+  const delta = details.trophy_delta;
+  const change = trophies?.after == null ? null : trophies.after - trophies.before;
+  const facts = [
+    ["Brawler", match.name],
+    ["Ended", recordedTime(match.date)],
+    ["Result", matchResult(match.result).label],
+    ["Trophies before", trophies?.before ?? details.current_trophies],
+    ["Trophies after", trophies ? trophies.after ?? "Unavailable" : null],
+    ["Confirmed trophy change", change > 0 ? `+${change}` : change],
+    ["Estimated trophy change", typeof delta === "number" && delta > 0 ? `+${delta}` : delta],
+    ["Win streak", details.new_winstreak],
+    ["Playstyle", details.playstyle_name],
+    ["Power level", details.power_level === -1 ? null : details.power_level],
+    ["Pyla version", details.pyla_version],
+  ];
+  return (
+    <Dialog title={trophies ? "Match details" : "Pyla match details"} onClose={onClose} finalFocus={finalFocus} className="pyla-match-dialog">
+      <dl className="pyla-match-facts">
+        {facts.filter(([, value]) => value != null && value !== "").map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Dialog>
+  );
+}
+
+export function History({ request, busy, exportHistory, importHistory }) {
+  const [filters, setFilters] = useState({
+    name: "",
+    account: null,
+    game_mode: "all",
+    start: "",
+    end: "",
+    view: "matches",
+    sort: "matches",
+  });
+  const [page, setPage] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [importMessage, setImportMessage] = useState("");
+  const [showTrophies, setShowTrophies] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const snapshot = useRef(null);
+  const requestedName = useRef("");
+  const searchField = useRef(null);
+  const detailsTrigger = useRef(null);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError("");
+    const timer = setTimeout(async () => {
+      requestedName.current = filters.name;
+      try {
+        const result = await request("historyPage", {
+          ...filters,
+          page,
+          limit: filters.view === "matches" ? 50 : 24,
+          snapshot: snapshot.current,
+        });
+        if (current) {
+          snapshot.current = result.snapshot;
+          setData(result);
+        }
+      } catch (e) {
+        if (current) setError(errorMessage(e));
+      } finally {
+        if (current) setLoading(false);
+      }
+    }, filters.name && filters.name !== requestedName.current ? 200 : 0);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [request, filters, page, refresh]);
+
+  function filter(key, value) {
+    if (filters[key] === value) return;
+    snapshot.current = null;
+    setPage(0);
+    setFilters((previous) => ({ ...previous, [key]: value }));
+  }
+  function reload() {
+    snapshot.current = null;
+    setPage(0);
+    setRefresh((value) => value + 1);
+  }
+  async function importMatches() {
+    setImportMessage("");
+    const result = await importHistory();
+    if (!result) return;
+    const { imported, updated } = result;
+    const messages = [];
+    if (imported) messages.push(`Imported ${imported} ${imported === 1 ? "match" : "matches"}.`);
+    if (updated) messages.push(`Updated details for ${updated} ${updated === 1 ? "match" : "matches"}.`);
+    setImportMessage(messages.length ? messages.join(" ") : "No new matches in this file.");
+    if (messages.length) reload();
+  }
+  function clearFilters() {
+    snapshot.current = null;
+    setPage(0);
+    setFilters((previous) => ({
+      ...previous,
+      name: "",
+      account: null,
+      game_mode: "all",
+      start: "",
+      end: "",
+    }));
+    searchField.current?.focus();
+  }
+  const pageCount = data
+    ? Math.max(1, Math.ceil(data.row_total / data.limit))
+    : 1;
+  const showGameModes = Boolean(data?.game_modes?.length || filters.game_mode !== "all");
+  const hasFilter =
+    filters.name.trim() ||
+    filters.account !== null ||
+    filters.game_mode !== "all" ||
+    filters.start ||
+    filters.end;
+  return (
+    <section className="page history-page" aria-busy={loading}>
+      <div className="tools spread">
+        <h1>History</h1>
+        <div className="tools">
+          <Button variant="outline" onClick={() => setShowTrophies(true)}>
+            Trophy history
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={importMatches}>
+            Import Pyla history
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={exportHistory}>
+            Export all matches
+          </Button>
+          <Button variant="outline" disabled={loading} onClick={reload}>
+            Refresh
+          </Button>
+        </div>
+      </div>
+      {importMessage && <p className="hint" role="status">{importMessage}</p>}
+      {showTrophies && (
+        <TrophyHistory request={request} initialAccount={filters.account} close={() => setShowTrophies(false)} />
+      )}
+      {selectedMatch && (
+        <MatchDetails match={selectedMatch} onClose={() => setSelectedMatch(null)} finalFocus={detailsTrigger} />
+      )}
+      <div className="history-filters fields">
+        <label>
+          Brawler
+          <input
+            ref={searchField}
+            type="search"
+            aria-label="Filter by brawler"
+            placeholder="Filter by brawler"
+            maxLength={80}
+            value={filters.name}
+            onChange={(e) => filter("name", e.target.value)}
+          />
+        </label>
+        {Boolean(data?.accounts?.length > 1 || filters.account !== null) && (
+          <label>
+            Account
+            <Dropdown
+              label="Filter by account"
+              value={filters.account === null ? "all" : filters.account || "unassigned"}
+              onChange={(value) => filter("account", value === "all" ? null : value === "unassigned" ? "" : value)}
+              options={[
+                ["all", "All accounts"],
+                ...(data?.accounts ?? []).map((tag) => [tag || "unassigned", tag ? `#${tag}` : "Unassigned"]),
+              ]}
+            />
+          </label>
+        )}
+        {showGameModes && (
+          <label>
+            Game mode
+            <Dropdown
+              label="Filter by game mode"
+              value={filters.game_mode}
+              onChange={(value) => filter("game_mode", value)}
+              options={[
+                ["all", "All game modes"],
+                ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode)]),
+                ["unrecorded", "Unrecorded"],
+              ]}
+            />
+          </label>
+        )}
+        <label>
+          From (UTC)
+          <DateField
+            label="From (UTC)"
+            value={filters.start}
+            max={filters.end || undefined}
+            onChange={(value) => filter("start", value)}
+          />
+        </label>
+        <label>
+          To (UTC)
+          <DateField
+            label="To (UTC)"
+            value={filters.end}
+            min={filters.start || undefined}
+            onChange={(value) => filter("end", value)}
+          />
+        </label>
+      </div>
+      <div className="tools spread history-view-controls">
+        <div className="switcher" role="group" aria-label="History view">
+          {[
+            ["matches", "Matches"],
+            ["brawlers", "Brawlers"],
+            ["sessions", "Sessions"],
+          ].map(([value, label]) => (
+            <Button
+              key={value}
+              variant={filters.view === value ? "secondary" : "ghost-muted"}
+              aria-pressed={filters.view === value}
+              onClick={() => filter("view", value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {filters.view === "brawlers" && (
+          <label className="history-sort">
+            Sort brawlers
+            <Dropdown
+              label="Sort brawlers"
+              value={filters.sort}
+              onChange={(value) => filter("sort", value)}
+              options={[
+                ["matches", "Most matches"],
+                ["recent", "Recently played"],
+                ["winrate", "Win rate"],
+                ["name", "Name"],
+              ]}
+            />
+          </label>
+        )}
+      </div>
+      {loading ? (
+        <PanelState loading>Loading matches…</PanelState>
+      ) : error ? (
+        <PanelState error>{error}</PanelState>
+      ) : (
+        data && (
+          <>
+            {data.total > 0 ? (
+              <>
+                <p className="history-count" role="status">
+                  {data.total} {data.total === 1 ? "match" : "matches"}
+                </p>
+                {pageCount > 1 && (
+                  <nav
+                    className="history-pagination tools spread"
+                    aria-label="History pages"
+                  >
+                    <Button
+                      variant="outline"
+                      disabled={data.page === 0}
+                      onClick={() => setPage(data.page - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <span>
+                      Page {data.page + 1} of {pageCount}
+                    </span>
+                    <Button
+                      variant="outline"
+                      disabled={data.page + 1 >= pageCount}
+                      onClick={() => setPage(data.page + 1)}
+                    >
+                      Next
+                    </Button>
+                  </nav>
+                )}
+                {data.view === "brawlers" ? (
+                  <BrawlerHistory groups={data.groups} />
+                ) : data.view === "sessions" ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>First match</th>
+                        <th>Last match</th>
+                        <th>Matches</th>
+                        <th>Wins</th>
+                        <th>Recorded time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.groups.map((row) => (
+                        <tr key={row.run || "legacy"}>
+                          <td>
+                            {recordedTime(row.first)}
+                            {!row.run && (
+                              <div className="hint">Records without a session ID</div>
+                            )}
+                          </td>
+                          <td>{recordedTime(row.last)}</td>
+                          <td>{row.matches}</td>
+                          <td>{row.wins}</td>
+                          <td>{recordedDuration(row.seconds) ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        {["Ended", "Brawler", "Result", ...(showGameModes ? ["Game mode"] : []), "Duration"].map(
+                          (label) => (
+                            <th key={label}>{label}</th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.rows.map(
+                        ([date, name, result, seconds, , gameMode], index) => (
+                          <tr key={index}>
+                            <td>{recordedTime(date)}</td>
+                            <td>{name || "Unknown"}</td>
+                            <td>
+                              <div className="history-match-result">
+                                <span>{matchResult(result).label}</span>
+                                {(data.match_trophies?.[index] || data.pyla_details?.[index]) && (
+                                  <IconButton
+                                    icon={Info}
+                                    label={`View ${data.match_trophies?.[index] ? "match" : "Pyla match"} details for ${name || "this brawler"}`}
+                                    onClick={(event) => {
+                                      detailsTrigger.current = event.currentTarget;
+                                      setSelectedMatch({ date, name, result, details: data.pyla_details?.[index], trophies: data.match_trophies?.[index] });
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </td>
+                            {showGameModes && <td>{gameModeNames.get(gameMode) || "—"}</td>}
+                            <td>{recordedDuration(seconds) ?? "—"}</td>
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            ) : (
+              <PanelState
+                action={
+                  hasFilter && (
+                    <Button
+                      variant="ghost-muted"
+                      size="sm"
+                      onClick={clearFilters}
+                    >
+                      Clear filters
+                    </Button>
+                  )
+                }
+              >
+                {hasFilter
+                  ? "No matches for these filters."
+                  : "No matches recorded."}
+              </PanelState>
+            )}
+          </>
+        )
+      )}
+    </section>
+  );
+}

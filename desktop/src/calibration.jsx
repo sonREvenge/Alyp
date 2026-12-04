@@ -1,0 +1,182 @@
+import { useState } from "react";
+import { ArrowLeft, FolderOpen, Save, Undo2 } from "lucide-react";
+import { Button } from "../ui/Button";
+import { Disclosure } from "./disclosure";
+import { NumberSetting } from "./number-setting";
+
+const steps = [
+  "Top-left corner of the game",
+  "Bottom-right corner of the game",
+  "Movement joystick center",
+  "Attack button",
+  "Super button",
+  "Gadget button",
+  "Hypercharge button",
+];
+
+export function Calibration({ capture, points, setPoints, open, save, back, busy }) {
+  const [position, setPosition] = useState(["50", "50"]);
+  const [start, end] = points;
+  const outside = points.findIndex(
+    ([x, y], i) =>
+      i >= 2 && (x < start[0] || x > end[0] || y < start[1] || y > end[1]),
+  );
+  const issue =
+    end && (end[0] <= start[0] || end[1] <= start[1])
+      ? "Place the bottom-right corner below and to the right of the top-left corner."
+      : outside >= 0
+        ? `Move point ${outside + 1} (${steps[outside]}) inside the game area.`
+        : "";
+  function coordinate(index, axis, value) {
+    setPoints(
+      points.map((point, i) =>
+        i === index ? point.map((v, a) => (a === axis ? value / 100 : v)) : point,
+      ),
+    );
+  }
+  return (
+    <section className="page">
+      <div className="tools spread">
+        <h1>Calibration</h1>
+        <Button variant="ghost" onClick={back} disabled={busy}>
+          <ArrowLeft />
+          Device settings
+        </Button>
+      </div>
+
+      <div className="tools">
+        <Button variant="outline" onClick={open} disabled={busy}>
+          <FolderOpen />
+          Open screenshot
+        </Button>
+
+        <Button
+          variant="ghost"
+          disabled={busy || !points.length}
+          onClick={() => setPoints(points.slice(0, -1))}
+        >
+          <Undo2 />
+          Undo last point
+        </Button>
+      </div>
+
+      {capture ? (
+        <>
+          <p aria-live="polite">
+            {issue ||
+              (points.length < 7
+                ? steps[points.length] + " (" + (points.length + 1) + "/7)"
+                : "Check the seven points before saving.")}
+          </p>
+
+          {points.length < 7 && (
+            <form
+              className="tools coordinate-entry"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (busy) return;
+                setPoints([...points, position.map((value) => Number(value) / 100)]);
+                setPosition(["50", "50"]);
+              }}
+            >
+              {["X", "Y"].map((axis, index) => (
+                <label key={axis}>
+                  {axis} (%)
+                  <input
+                    aria-label={"Next point " + axis + " (%)"}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    required
+                    disabled={busy}
+                    value={position[index]}
+                    onChange={(event) =>
+                      setPosition(
+                        position.map((value, i) =>
+                          i === index ? event.target.value : value,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              ))}
+              <Button type="submit" variant="outline" disabled={busy || position.includes("")}>
+                Place point
+              </Button>
+            </form>
+          )}
+
+          <div
+            className="cal-image"
+            onClick={(event) => {
+              if (busy || points.length >= 7) return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              const x = (event.clientX - bounds.left) / bounds.width;
+              const y = (event.clientY - bounds.top) / bounds.height;
+              setPoints([...points, [x, y]]);
+            }}
+          >
+            <img src={capture.url} alt={capture.name} draggable={false} />
+
+            {points.map(([x, y], i) => (
+              <span key={i} style={{ left: x * 100 + "%", top: y * 100 + "%" }}>
+                {i + 1}
+              </span>
+            ))}
+          </div>
+
+          {points.length > 0 && (
+            <Disclosure title="Adjust marked points">
+              <table className="coordinate-table">
+                <thead>
+                  <tr>
+                    <th>Point</th>
+                    <th>X (%)</th>
+                    <th>Y (%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.map((point, index) => (
+                    <tr key={index}>
+                      <th scope="row">
+                        {index + 1}. {steps[index]}
+                      </th>
+                      {point.map((value, axis) => (
+                        <td key={axis}>
+                          <NumberSetting
+                            label={<span className="sr-only">{steps[index]} {axis === 0 ? "X" : "Y"} (%)</span>}
+                            max={100}
+                            step="any"
+                            disabled={busy}
+                            value={Math.round(value * 100000) / 1000}
+                            onChange={(next) => coordinate(index, axis, next)}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Disclosure>
+          )}
+
+          <div>
+            <Button
+              variant="outline"
+              disabled={busy || points.length !== 7 || !!issue}
+              onClick={save}
+            >
+              <Save />
+              Save
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="muted">
+          Open a landscape screenshot to mark your in-game controls.
+        </p>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,1 @@
+Menu reference images are from PylaAI Public v0.8.20, images/states, images/end_results and images/star_drop_types. Result images and trophies_screen.png were renamed for clarity. Original project: https://github.com/PylaAI/PylaAI, CC BY-NC 4.0. Matching and resolution adaptation are implemented in Alyp.

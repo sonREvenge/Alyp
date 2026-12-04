@@ -1,0 +1,527 @@
+import React from "react";
+
+import { parse, stringify } from "smol-toml";
+
+import {
+  ArrowDown,
+  ArrowUp,
+  FolderOpen,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react";
+
+import { brawlersByKey } from "./brawler-catalog";
+import { BrawlerPicker } from "./brawler-picker";
+
+import { Button } from "../ui/Button";
+import { Dropdown } from "./dropdown";
+import { Checkbox } from "../ui/Checkbox";
+import { Disclosure } from "./disclosure";
+import { NumberSetting } from "./number-setting";
+import { hasQueueTarget, playerTag, queueMoveLimit, rosterKey, validTag } from "../roster.cjs";
+
+const trioShowdown = "trio_showdown";
+const defaultAbilities = ["super", "gadget", "hypercharge"];
+const defaultEntry = {
+  brawler: "", style: "balanced", matches: 0, wins: 0, trophies: 0,
+  reach: 0.43, super_reach: 0.43, retreat_range: 0, projectile_speed: 0, hold_seconds: 0,
+  lob: false, super_lob: false, manual_selection: false, abilities: defaultAbilities,
+};
+
+function isDefaultEntry(row) {
+  return Object.entries(row).every(([key, value]) => {
+    if (key === "abilities") {
+      return Array.isArray(value) && value.length === defaultAbilities.length
+        && defaultAbilities.every(ability => value.includes(ability));
+    }
+    return Object.hasOwn(defaultEntry, key) && value === defaultEntry[key];
+  });
+}
+export const gameModes = [
+  ["auto", "Automatic"],
+  ["brawl_ball", "Brawl Ball"],
+  ["solo_showdown", "Solo Showdown"],
+  ["duo_showdown", "Duo Showdown"],
+  [trioShowdown, "Trio Showdown"],
+];
+export const customActions = [
+  ["objectives", "Collect objectives"],
+  ["opponents", "Approach opponents"],
+  ["allies", "Follow allies"],
+  ["explore", "Explore"],
+  ["hold", "Hold position"],
+];
+
+export function readProfile(profile) {
+  try {
+    const doc = parse(profile);
+    const tag = playerTag(doc.player_tag);
+    if (doc.player_tag !== undefined && (typeof doc.player_tag !== "string" || (tag && !validTag(tag)))) {
+      throw new Error("Enter a valid player tag for this profile.");
+    }
+    for (const [field, label] of [["trophy_region", "Trophy counter region"], ["viewport", "Game area"]]) {
+      const bounds = doc[field];
+      if (bounds === undefined) continue;
+      if (!Array.isArray(bounds) || bounds.length !== 4
+        || !bounds.every(value => Number.isFinite(value) && value >= 0 && value <= 1)
+        || bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) {
+        throw new Error(`${label} needs [left, top, right, bottom] coordinates from 0 to 1 with positive width and height.`);
+      }
+    }
+
+    if (
+      doc.queue !== undefined &&
+      (!Array.isArray(doc.queue) ||
+        doc.queue.some(
+          (row) => !row || typeof row !== "object" || Array.isArray(row),
+        ))
+    ) {
+      throw new Error("Each brawler needs its own [[queue]] table.");
+    }
+
+    const queue = doc.queue ?? [{}];
+    const migrated = queue.some((row) => Object.hasOwn(row, trioShowdown));
+    if (migrated) {
+      const flags = queue.map((row) => row[trioShowdown] ?? false);
+      if (flags.some((flag) => typeof flag !== "boolean")) {
+        throw new Error("Trio Showdown scoring must be a boolean.");
+      }
+      if (doc.game_mode === undefined && flags.every(Boolean)) {
+        doc.game_mode = trioShowdown;
+      }
+      for (const row of queue) delete row[trioShowdown];
+    }
+    if (doc.game_mode !== undefined && !gameModes.some(([value]) => value === doc.game_mode)) {
+      throw new Error("Unknown game mode.");
+    }
+    if (doc.custom_priorities !== undefined && (
+      !Array.isArray(doc.custom_priorities) || doc.custom_priorities.length !== customActions.length ||
+      !customActions.every(([value]) => doc.custom_priorities.includes(value))
+    )) {
+      throw new Error("Custom playstyle priorities must contain each action once.");
+    }
+    if (
+      queue.some(
+        (row) => row.brawler !== undefined && typeof row.brawler !== "string",
+      )
+    ) {
+      throw new Error("Brawler names must be text.");
+    }
+    if (
+      queue.some(
+        (row) =>
+          row.manual_selection !== undefined &&
+          typeof row.manual_selection !== "boolean",
+      )
+    ) {
+      throw new Error("Manual selection must be true or false.");
+    }
+    for (const [index, entry] of queue.entries()) {
+      for (const field of ["matches", "wins", "trophies"]) {
+        const value = entry[field];
+        if (value !== undefined && (!Number.isInteger(value) || value < 0))
+          throw new Error(
+            `Queue entry ${index + 1}: ${field} must be a nonnegative whole number.`,
+          );
+      }
+    }
+
+    const unlimited = queue.findIndex(
+      (entry, index) => index < queue.length - 1 && !hasQueueTarget(entry),
+    );
+    const missingName = queue.findIndex(
+      (entry) => entry.manual_selection && !entry.brawler?.trim(),
+    );
+
+    const issue = !queue.length
+      ? "Add a brawler before starting."
+      : missingName !== -1
+        ? `Name the brawler for manual selection in queue entry ${missingName + 1}.`
+        : unlimited === -1
+          ? null
+          : `Set a match, win or trophy target for queue entry ${unlimited + 1}.`;
+
+    const issueIndex =
+      missingName >= 0 ? missingName : unlimited >= 0 ? unlimited : null;
+    return { doc, issue, issueIndex, migrated };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+export function Profile({
+  profile,
+  parsed,
+  setProfile,
+  name,
+  open,
+  save,
+  saved,
+  exportProfile,
+  busy,
+  active,
+  editing,
+  setEditing,
+  editorFocus,
+  selectEntry,
+  finishEditing,
+  move,
+  remove,
+  raw,
+  setRaw,
+  stats,
+}) {
+  const editor = React.useRef(null);
+  const source = React.useRef(null);
+  const profileFeedback = React.useId();
+  React.useEffect(() => {
+    if (!raw) {
+      editor.current?.scrollIntoView({ block: "nearest" });
+      editor.current?.focus({ preventScroll: true });
+    }
+  }, [editorFocus, raw]);
+  React.useEffect(() => {
+    if (raw) source.current?.focus();
+  }, [raw]);
+
+  const { doc, error, issue } = parsed;
+
+  const rows = doc?.queue ?? [{}];
+  const moveLimit = queueMoveLimit(rows);
+  const placeholder = rows.length === 1 && isDefaultEntry(rows[0]);
+  const catalogQueue = placeholder ? [] : rows;
+  const lastEntry = catalogQueue.at(-1);
+  const canAddUnlimited = !lastEntry || hasQueueTarget(lastEntry);
+  const entry = rows[editing];
+  const preset = entry && brawlersByKey.get(rosterKey(entry.brawler ?? ""))?.combat;
+  const selected = entry && { ...defaultEntry, ...preset, ...entry };
+  const enabledAbilities = Array.isArray(selected?.abilities)
+    ? selected.abilities
+    : defaultAbilities;
+
+  function edit(next) {
+    setProfile(stringify({ ...doc, queue: next }));
+  }
+
+  function field(key, value) {
+    edit(
+      rows.map((row, index) =>
+        index === editing ? { ...row, [key]: value } : row,
+      ),
+    );
+  }
+
+  function shiftEntry(offset) {
+    const target = editing + offset;
+    if (target + offset < 0 || target + offset >= moveLimit) {
+      editor.current?.focus({ preventScroll: true });
+    }
+    move(editing, target);
+  }
+
+  function add(entry) {
+    const next = [...catalogQueue];
+    const existing = entry.brawler
+      ? next.findIndex(
+          (row) => rosterKey(row.brawler ?? "") === rosterKey(entry.brawler),
+        )
+      : -1;
+    if (existing >= 0) {
+      next[existing] = { ...next[existing], ...entry };
+      selectEntry(existing);
+    } else {
+      const last = next.at(-1);
+      const index = hasQueueTarget(entry) && last && !hasQueueTarget(last)
+        ? next.length - 1 : next.length;
+      next.splice(index, 0, entry);
+      selectEntry(index);
+    }
+    edit(next);
+  }
+
+  return (
+    <section className="page brawlers-page">
+      <h1>Brawlers</h1>
+
+      <div className="tools">
+        <span className="muted brawler-profile-name">{name}</span>
+
+        <Button variant="outline" onClick={open} disabled={busy || active}>
+          <FolderOpen />
+          Open
+        </Button>
+
+        <Button onClick={save} disabled={busy}>
+          <Save />
+          Save
+        </Button>
+        <Button variant="outline" onClick={exportProfile} disabled={busy || !!issue || !!error}>
+          Export profile…
+        </Button>
+        {saved && <span className="hint" role="status">Saved</span>}
+      </div>
+
+      <div className="switcher" role="group" aria-label="Profile view">
+        {["Brawler queue", "TOML source"].map((s, i) => (
+          <Button
+            key={s}
+            variant={raw === !!i ? "secondary" : "ghost-muted"}
+            aria-pressed={raw === !!i}
+            onClick={() => setRaw(!!i)}
+          >
+            {s}
+          </Button>
+        ))}
+      </div>
+
+      {raw ? (
+        <>
+          {(error || issue) && (
+            <p id={profileFeedback} className="field-error" role="status">
+              {error || issue}
+            </p>
+          )}
+          <textarea
+            ref={source}
+            className="code"
+            spellCheck={false}
+            aria-label="TOML source"
+            aria-invalid={Boolean(error || issue) || undefined}
+            aria-describedby={error || issue ? profileFeedback : undefined}
+            value={profile}
+            readOnly={active}
+            onChange={(e) => setProfile(e.target.value)}
+          />
+        </>
+      ) : error ? (
+        <p role="alert">Fix the profile in TOML source. {error}</p>
+      ) : (
+        <div inert={active}>
+          <BrawlerPicker
+            add={add}
+            rows={catalogQueue}
+            editing={editing !== null && !!rows[editing]}
+            setEditing={setEditing}
+            stats={stats}
+          />
+
+          {selected && (
+            <div
+              className="box queue-editor"
+              key={editorFocus}
+              ref={editor}
+              role="region"
+              aria-label="Queue entry editor"
+              tabIndex={-1}
+            >
+              <div className="tools spread">
+                <h2>Edit entry {editing + 1}</h2>
+                <Button
+                  size="sm"
+                  variant="ghost-muted"
+                  onClick={finishEditing}
+                >
+                  Done
+                </Button>
+              </div>
+              <div className="tools">
+                <input
+                  placeholder="Current brawler"
+                  aria-label="Brawler"
+                  value={selected.brawler ?? ""}
+                  onChange={(e) => field("brawler", e.target.value)}
+                />
+
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Move up"
+                  disabled={editing === 0 || editing >= moveLimit}
+                  onClick={() => shiftEntry(-1)}
+                >
+                  <ArrowUp />
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Move down"
+                  disabled={editing + 1 >= moveLimit}
+                  onClick={() => shiftEntry(1)}
+                >
+                  <ArrowDown />
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Remove"
+                  onClick={() => remove(editing)}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+
+              <div className="fields">
+                {[
+                  ["matches", "Matches"],
+                  ["wins", "Wins"],
+                  ["trophies", "Target trophies"],
+                ].map(([key, label]) => (
+                  <NumberSetting
+                    key={key}
+                    label={label}
+                    value={selected[key] ?? 0}
+                    onChange={(value) => field(key, value)}
+                  />
+                ))}
+
+                <label>
+                  Style
+                  <Dropdown
+                    label="Style"
+                    value={selected.style ?? "balanced"}
+                    onChange={(value) => field("style", value)}
+                    options={[
+                      ["balanced", "Balanced"],
+                      ["support", "Support"],
+                      ["survive", "Survival"],
+                      ["custom", "Custom"],
+                    ]}
+                  />
+                </label>
+                <label>
+                  Brawler selection
+                  <Dropdown
+                    label="Brawler selection"
+                    value={selected.manual_selection ? "manual" : "automatic"}
+                    disabled={!selected.brawler?.trim()}
+                    onChange={(value) =>
+                      field("manual_selection", value === "manual")
+                    }
+                    options={[
+                      ["automatic", "Automatic"],
+                      ["manual", "Confirm in lobby"],
+                    ]}
+                  />
+                </label>
+              </div>
+
+              <Disclosure title="Combat settings">
+                <Button
+                  variant="ghost-muted"
+                  size="sm"
+                  disabled={!preset}
+                  onClick={() =>
+                    edit(
+                      rows.map((row, n) =>
+                        n === editing
+                          ? { ...row, ...preset, abilities: defaultAbilities }
+                          : row,
+                      ),
+                    )
+                  }
+                >
+                  Use brawler defaults
+                </Button>
+                <NumberSetting
+                  className="hold-field"
+                  label="Attack hold time (s)"
+                  max={8}
+                  step="any"
+                  value={selected.hold_seconds ?? 0}
+                  onChange={(value) => field("hold_seconds", value)}
+                />
+                {selected.hold_seconds > 0 && (
+                  <p className="hint">
+                    Charged attacks need multitouch input. Losing the target or
+                    pausing cancels the charge.
+                  </p>
+                )}
+
+                <div className="fields">
+                  {[
+                    ["reach", "Attack range", 0.05, 2],
+                    ["retreat_range", "Retreat range", 0, 2],
+                    ["super_reach", "Super range", 0.05, 2],
+                    ["projectile_speed", "Projectile speed", 0],
+                  ].map(([key, label, min, max]) => (
+                    <NumberSetting
+                      key={key}
+                      label={label}
+                      min={min}
+                      max={max}
+                      step="any"
+                      value={selected[key]}
+                      onChange={(value) => field(key, value)}
+                    />
+                  ))}
+                </div>
+
+                <p className="hint">
+                  Range uses screen heights. Speed uses screen heights per
+                  second. Zero speed disables aim prediction.
+                </p>
+
+                <div className="toggles">
+                  <label>
+                    <Checkbox
+                      aria-label="Attack ignores walls"
+                      checked={selected.lob === true}
+                      onCheckedChange={(checked) => field("lob", checked)}
+                    />
+                    Attack ignores walls
+                  </label>
+
+                  <label>
+                    <Checkbox
+                      aria-label="Super ignores walls"
+                      checked={selected.super_lob === true}
+                      onCheckedChange={(checked) => field("super_lob", checked)}
+                    />
+                    Super ignores walls
+                  </label>
+
+                  {defaultAbilities.map((ability) => (
+                    <label key={ability}>
+                      <Checkbox
+                        aria-label={ability}
+                        checked={enabledAbilities.includes(ability)}
+                        onCheckedChange={(checked) =>
+                          field(
+                            "abilities",
+                            checked
+                              ? [...enabledAbilities, ability]
+                              : enabledAbilities.filter((item) => item !== ability),
+                          )
+                        }
+                      />
+                      {ability[0].toUpperCase() + ability.slice(1)}
+                    </label>
+                  ))}
+                </div>
+              </Disclosure>
+            </div>
+          )}
+
+          <Button
+            variant="outline"
+            disabled={!canAddUnlimited}
+            onClick={() => add({ matches: 0 })}
+          >
+            <Plus />
+            Add brawler
+          </Button>
+
+          <p className="hint">
+            {issue ||
+              (canAddUnlimited
+                ? "Set a target to zero to disable it. Only the last entry can run indefinitely."
+                : "Set a target for the last entry before adding another unlimited entry.")}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
