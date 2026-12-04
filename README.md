@@ -6,7 +6,7 @@ A Brawl Stars bot for Android phones and emulators. Alyp reads the game screen o
 
 ## Run on Windows
 
-Download the [Windows ZIP](https://github.com/sonREvenge/BS-autofarm/releases/latest/download/Alyp-windows-x64.zip), extract it and open `Alyp.exe`. The ZIP includes the app and models. For ADB, use Android platform-tools or your emulator’s bundled executable. Set `ALYP_ADB` if Alyp cannot find it.
+Download the [Windows ZIP](https://github.com/sonREvenge/Alyp/releases/latest/download/Alyp-windows-x64.zip), extract it and open `Alyp.exe`. The ZIP includes the app, vision models and ADB. Set `ALYP_ADB` only if you want to use another ADB executable.
 
 1. Enable USB debugging on your phone or ADB in your emulator. Open Brawl Stars in landscape and choose an event.
 2. In **Brawlers**, add a brawler and set a target. To bring Colt to 1,000 trophies, set **Trophies** to `1000` and leave **Matches** and **Wins** at `0`. Use matches or wins for Friendly Battle.

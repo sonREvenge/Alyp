@@ -3,6 +3,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -150,6 +151,10 @@ def adb_path():
     override = os.getenv("ALYP_ADB")
     if override and Path(override).is_file():
         return override
+    if os.name == "nt" and getattr(sys, "frozen", False):
+        bundled = Path(sys.executable).parent / "platform-tools" / filename
+        if bundled.is_file():
+            return str(bundled)
     for variable in ("ANDROID_SDK_ROOT", "ANDROID_HOME"):
         root = os.getenv(variable)
         if root:
@@ -172,6 +177,8 @@ def adb_path():
     for option in options:
         if option.is_file():
             return str(option)
+    if os.name == "nt" and getattr(sys, "frozen", False):
+        raise ValueError("ADB is missing from this installation. Extract the entire Alyp ZIP and open Alyp.exe.")
     raise ValueError(
         "ADB was not found. Install Android platform-tools or set ALYP_ADB to the emulator's ADB executable."
     )

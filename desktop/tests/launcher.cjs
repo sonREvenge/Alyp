@@ -2,7 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFile, spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { mkdtemp, copyFile, rm, writeFile } = require("node:fs/promises");
+const { createServer } = require("node:net");
+const { mkdtemp, copyFile, mkdir, rm, writeFile } = require("node:fs/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 const { promisify } = require("node:util");
 const os = require("node:os");
@@ -94,6 +95,52 @@ test(
     assert.ok(replies[2].ok.includes("cpu"));
     assert.ok(replies[2].ok.includes("dml") || replies[2].ok.includes("cuda"));
     assert.ok(!replies[2].ok.includes("coreml"));
+  },
+);
+
+test(
+  "portable device discovery uses the bundled ADB on a PC without platform-tools",
+  { skip: process.platform !== "win32" || !process.env.ALYP_TEST_EXE, timeout: 30000 },
+  async (t) => {
+    const launcher = path.resolve(process.env.ALYP_TEST_EXE);
+    const folder = await mkdtemp(path.join(os.tmpdir(), "Alyp ADB "));
+    let stopAdb;
+    t.after(async () => {
+      try {
+        await stopAdb?.();
+      } finally {
+        await rm(folder, { recursive: true, force: true, maxRetries: 10 });
+      }
+    });
+    const sdkTools = path.join(folder, "platform-tools");
+    await mkdir(sdkTools);
+    await writeFile(path.join(sdkTools, "adb.exe"), "invalid executable");
+    const portFinder = createServer();
+    portFinder.listen(0, "127.0.0.1");
+    await once(portFinder, "listening");
+    const port = portFinder.address().port;
+    await new Promise((resolve) => portFinder.close(resolve));
+    const socket = "tcp:localhost:" + port;
+    const env = {
+      ...process.env, PATH: process.env.SystemRoot + "\\System32",
+      ALYP_ADB: "", ANDROID_SDK_ROOT: folder, ANDROID_HOME: folder,
+      ADB_SERVER_SOCKET: socket, ANDROID_USER_HOME: folder,
+    };
+    const bundledAdb = path.join(path.dirname(launcher), "platform-tools", "adb.exe");
+    const runAdb = (command) => promisify(execFile)(bundledAdb, ["-L", socket, command], {
+      cwd: folder, env, windowsHide: true, timeout: 10000,
+    });
+    await runAdb("start-server");
+    stopAdb = () => runAdb("kill-server");
+    const result = await new Promise((resolve, reject) => {
+      const child = execFile(launcher, ["desktop-service"], {
+        cwd: folder, env, windowsHide: true, timeout: 20000,
+      }, (error, output) => error ? reject(error) : resolve(output));
+      child.stdin.on("error", reject);
+      child.stdin.end('{"cmd":"devices","discover":false}\n');
+    });
+    const reply = JSON.parse(result.trim());
+    assert.ok(reply.ok && typeof reply.ok === "object", JSON.stringify(reply));
   },
 );
 

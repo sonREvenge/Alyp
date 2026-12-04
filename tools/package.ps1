@@ -62,6 +62,20 @@ try {
 
     npm.cmd run package:win --prefix desktop
     if ($LASTEXITCODE) { throw 'electron packager' }
+    $adbArchive = Join-Path $stage.FullName 'platform-tools.zip'
+    $adbUrl = 'https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip'
+    Invoke-WebRequest -UseBasicParsing -Uri $adbUrl -OutFile $adbArchive
+    if ((Get-FileHash -LiteralPath $adbArchive).Hash -ne '89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d') {
+        throw 'Unexpected Android platform-tools checksum.'
+    }
+    $platformTools = Join-Path $stage.FullName 'android'
+    Expand-Archive -LiteralPath $adbArchive -DestinationPath $platformTools
+    $bundledTools = New-Item -ItemType Directory -Path (Join-Path $bundle 'platform-tools')
+    foreach ($file in 'adb.exe','AdbWinApi.dll','AdbWinUsbApi.dll','NOTICE.txt') {
+        Copy-Item -LiteralPath (Join-Path $platformTools "platform-tools/$file") -Destination $bundledTools.FullName
+    }
+    & (Join-Path $bundledTools.FullName 'adb.exe') version
+    if ($LASTEXITCODE) { throw 'Bundled ADB failed to start.' }
     & $Python -m pip download --only-binary=:all: --no-deps --no-cache-dir --dest $stage.FullName "onnxruntime-gpu==1.24.4"
     if ($LASTEXITCODE) { throw 'Download ONNX Runtime CUDA' }
     $cudaWheel = Get-Item -LiteralPath (Join-Path $stage.FullName 'onnxruntime_gpu-1.24.4-cp312-cp312-win_amd64.whl')
