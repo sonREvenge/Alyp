@@ -43,6 +43,7 @@ export function Logs({
   const before = pages.at(-1) ?? null;
   const live = active && follow && before === null;
   const loaded = React.useRef(null);
+  const lastSearch = React.useRef("");
   const searchField = React.useRef(null);
   const consoleRef = React.useRef(null);
   const pageEdge = React.useRef(null);
@@ -93,7 +94,9 @@ export function Logs({
         }
       }
     }
-    timer = setTimeout(poll, 200);
+    const typing = search && lastSearch.current !== search;
+    lastSearch.current = search;
+    timer = setTimeout(poll, typing ? 200 : 0);
     return () => {
       current = false;
       clearTimeout(timer);
@@ -121,6 +124,7 @@ export function Logs({
     consoleRef.current?.focus({ preventScroll: true });
   }
 
+  const emptyLog = !active && !hasFilters && !pages.length && !rows.length && !loading && !error;
   return (
     <section className="page logs-page">
       <div className="tools spread">
@@ -129,9 +133,9 @@ export function Logs({
           <Button variant="outline" disabled={busy} onClick={openRecordings}>
             Recordings folder
           </Button>
-          <Button variant="outline" disabled={busy} onClick={exportLogs}>
+          {!emptyLog && <Button variant="outline" disabled={busy} onClick={exportLogs}>
             Export logs
-          </Button>
+          </Button>}
           <Button
             variant="outline"
             disabled={loading}
@@ -235,7 +239,7 @@ export function Logs({
                 Newer
               </Button>
             )}
-            <Button
+            {!emptyLog && <Button
               variant="ghost-muted"
               size="sm"
               aria-pressed={follow}
@@ -245,7 +249,7 @@ export function Logs({
               }}
             >
               <ArrowDownToLine aria-hidden="true" /> Follow latest
-            </Button>
+            </Button>}
           </div>
         </div>
         <div

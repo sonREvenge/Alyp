@@ -86,9 +86,16 @@ export function useFileRequests() {
   return useCallback(
     async (command, args = {}) => {
       if (selections.has(command)) {
+        const trigger = document.activeElement;
         const options = await host("fileOptions", { command });
         const file = options.path || (await choose(options));
-        if (!file) return null;
+        if (!file) {
+          requestAnimationFrame(() => {
+            if (trigger?.isConnected && document.activeElement === document.body)
+              trigger.focus({ preventScroll: true });
+          });
+          return null;
+        }
         args = { ...args, path: file };
       }
       return host(command, args);
@@ -110,6 +117,7 @@ function FilePicker({ options, close }) {
   const [folderName, setFolderName] = useState("");
   const generation = useRef(0);
   const alive = useRef(true);
+  const newFolderButton = useRef(null);
   const filename = useRef(null);
   const initialFilename = useRef(true);
   const [viewport, setViewport] = useState(null);
@@ -331,7 +339,9 @@ function FilePicker({ options, close }) {
               type="button"
               variant="ghost"
               size="icon"
+              ref={newFolderButton}
               aria-label="New folder"
+              aria-expanded={creating}
               disabled={busy || !listing}
               onClick={() => setCreating(!creating)}
             >
@@ -353,8 +363,17 @@ function FilePicker({ options, close }) {
             />
           </label>
           {creating && (
-            <form className="file-new-folder" onSubmit={createFolder}>
+            <form className="file-new-folder" onSubmit={createFolder}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || busy) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setCreating(false);
+                setFolderName("");
+                newFolderButton.current?.focus();
+              }}>
               <input
+                autoFocus
                 aria-label="New folder name"
                 disabled={busy}
                 required
@@ -411,8 +430,8 @@ function FilePicker({ options, close }) {
                       onDoubleClick={() => activate(row)}
                     >
                       {row.directory ? <Folder /> : <File />}
-                      <span>{row.name}</span>
-                      {row.directory && <small>Folder</small>}
+                      <span title={row.name}>{row.name}</span>
+                      {row.directory && <small className="sr-only">Folder</small>}
                     </div>
                   );
                 })}

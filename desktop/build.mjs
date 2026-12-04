@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, copyFile, cp, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 
 const stage = await mkdtemp(path.join(process.cwd(), ".renderer-build-"));
@@ -45,7 +46,15 @@ try {
     if (error.code !== "ENOENT") throw error;
   }
   try {
-    await rename(next, "out");
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(next, "out");
+        break;
+      } catch (error) {
+        if (process.platform !== "win32" || error.code !== "EPERM" || attempt >= 5) throw error;
+        await delay(100 * (attempt + 1));
+      }
+    }
   } catch (error) {
     if (backedUp) {
       try {

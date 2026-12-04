@@ -177,8 +177,10 @@ export function QueueDock({
     ].filter(Boolean).join(" or ");
     return { name, icon, targets };
   }), [rows]);
-  const scroll = (direction) =>
-    strip.current?.scrollBy({ left: direction * 420 });
+  function scroll(direction) {
+    const viewport = strip.current;
+    if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth });
+  }
   return (
     <section className="queue-dock" aria-label="Run order">
       <div className="queue-dock-header">
@@ -325,6 +327,7 @@ export function QueueDock({
                       ? `Finish editing queue entry ${index + 1}: ${name}`
                       : `Edit queue entry ${index + 1}: ${name}`
                   }
+                  aria-describedby={"queue-target-" + index}
                   aria-keyshortcuts={locked ? undefined : movable && index < moveLimit
                     ? "ArrowLeft ArrowRight Home End Alt+ArrowLeft Alt+ArrowRight"
                     : "ArrowLeft ArrowRight Home End"}
@@ -338,8 +341,8 @@ export function QueueDock({
                     <UserRound className="queue-avatar" />
                   )}
                   <span className="queue-tile-text">
-                    <strong>{name}</strong>
-                    <small>{targets || (index === tiles.length - 1 ? "No limit" : "Set a target")}</small>
+                    <strong title={name}>{name}</strong>
+                    <small id={"queue-target-" + index} title={targets || undefined}>{targets || (index === tiles.length - 1 ? "No limit" : "Set a target")}</small>
                   </span>
                   {!locked &&
                     (index === editing ? (

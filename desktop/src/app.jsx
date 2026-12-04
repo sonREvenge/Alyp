@@ -8,6 +8,7 @@ import React, {
 import { createRoot } from "react-dom/client";
 import { stringify } from "smol-toml";
 import {
+  FolderOpen,
   CircleAlert,
   Plus,
   Check,
@@ -40,8 +41,9 @@ import { Dialog } from "../ui/Dialog";
 import { Integrations } from "./integrations";
 import { TrophyPush } from "./trophy-push";
 import { QueueDock, playstyleNames } from "./queue-dock";
+import { brawlersByKey } from "./brawler-catalog";
 import { DashboardGreeting, DisplayNameForm, Welcome } from "./display-name";
-import { playerTag, queueMoveLimit, reorderByTrophies, standings, trophyPositions } from "../roster.cjs";
+import { playerTag, queueMoveLimit, reorderByTrophies, rosterKey, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
 const defaultProfile =
   '[[queue]]\nbrawler = ""\nmatches = 0\nstyle = "balanced"\n';
@@ -102,6 +104,7 @@ function App() {
   const saved = savedProfile === profile;
   const [displayName, setDisplayName] = useState();
   const [minimized, setMinimized] = useState(false);
+  const [showTimings, setShowTimings] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
   const background = minimized || hidden;
   const [theme, setTheme] = useState(null);
@@ -461,6 +464,7 @@ function App() {
     [draftQueue, stats],
   );
   const queue = (status.active && status.queue) || draftQueue;
+  const currentBrawlerOnly = queue.length === 1 && !queue[0].brawler;
   const deviceState = devices?.[serial];
   const deviceReady = deviceState === "device";
   const checkingDevice = devices === undefined;
@@ -482,8 +486,6 @@ function App() {
       window.removeEventListener("focus", refresh);
     };
   }, [page, background, displayName, status.active, busy, deviceReady, deviceScan, devices, manualAddress, picker, serial, address]);
-  const deviceLabel = deviceStates.get(deviceState)?.[0] || deviceState ||
-    (checkingDevice ? "Checking" : devices === null ? "Unknown" : "Disconnected");
   const profileIssue = parsed.error
     ? "Fix the profile in Brawlers."
     : parsed.issue;
@@ -504,6 +506,7 @@ function App() {
   const playstyle = queueEntry
     ? (playstyleNames.get(queueEntry.style) ?? "Balanced")
     : null;
+  const portrait = queueEntry?.brawler && brawlersByKey.get(rosterKey(queueEntry.brawler))?.icon;
   const phaseLabel = status.active ? sessionLabels.get(status.phase) : null;
   const sessionLocked = busy || status.phase === "stopping";
   const pendingSelection = status.active && !status.paused && status.phase !== "stopping"
@@ -696,11 +699,6 @@ function App() {
         <main
           className="workspace"
           data-page={page}
-          style={resolvedTheme ? {
-            "--dashboard-original": `url("./wallpapers/${resolvedTheme}.webp")`,
-            "--dashboard-full-hd": `url("./wallpapers/full-hd/${resolvedTheme}.webp")`,
-            "--dashboard-compact": `url("./wallpapers/compact/${resolvedTheme}.webp")`,
-          } : undefined}
         >
           <header>
             {!sidebar && (
@@ -750,29 +748,38 @@ function App() {
               tabIndex={0}
               aria-label="Dashboard controls"
             >
-              <div className="dashboard-content">
+              <div className="dashboard-banner">
+                {resolvedTheme && (
+                  <picture aria-hidden="true">
+                    <source media="(max-width: 1440px) and (max-height: 798px) and (max-resolution: 1dppx)"
+                      srcSet={`wallpapers/compact/${resolvedTheme}.webp`} />
+                    <source media="(max-width: 1920px) and (max-height: 1080px) and (max-resolution: 1dppx)"
+                      srcSet={`wallpapers/full-hd/${resolvedTheme}.webp`} />
+                    <img alt="" draggable={false} src={`wallpapers/${resolvedTheme}.webp`} />
+                  </picture>
+                )}
                 <DashboardGreeting name={displayName} />
+              </div>
+              <div className="dashboard-desk">
                 <dl className="dashboard-queue" aria-label="Queue summary">
-                  <div>
-                    <dt>Run order</dt>
-                    <dd>
-                      {queue.length}{" "}
-                      {queue.length === 1
-                        ? "brawler queued"
-                        : "brawlers queued"}
-                    </dd>
-                  </div>
                   {queueEntry && (
-                    <>
-                      <div>
-                        <dt>{status.active ? "Current entry" : "Up next"}</dt>
-                        <dd>{queueEntry.brawler || "Current brawler"}</dd>
-                      </div>
-                      <div>
-                        <dt>Playstyle</dt>
-                        <dd>{playstyle}</dd>
-                      </div>
-                    </>
+                    <div className="dashboard-brawler">
+                      <dt>{status.active ? "Current entry" : "Up next"}</dt>
+                      <dd>
+                        {portrait && <img src={"brawlers/" + portrait} alt="" width="44" height="44" />}
+                        {queueEntry.brawler || "Current in-game brawler"}
+                      </dd>
+                    </div>
+                  )}
+                  {!currentBrawlerOnly && <div>
+                    <dt>Run order</dt>
+                    <dd>{queue.length} {queue.length === 1 ? "brawler queued" : "brawlers queued"}</dd>
+                  </div>}
+                  {queueEntry && (
+                    <div>
+                      <dt>Playstyle</dt>
+                      <dd>{playstyle}</dd>
+                    </div>
                   )}
                   {activeGameMode && (
                     <div>
@@ -806,19 +813,15 @@ function App() {
                       ref={deviceTrigger}
                       className="dashboard-device-picker"
                       aria-label="Select Android device"
-                      aria-describedby="selected-android-device"
+                      aria-describedby={!deviceReady && dashboardNotice ? "selected-android-device session-state-detail" : "selected-android-device"}
                     >
                       <Monitor aria-hidden="true" />
                       <span id="selected-android-device" title={serial || undefined}>
                         {serial || "Select device"}
-                        {serial && !deviceReady && ` (${deviceLabel})`}
                       </span>
                     </SelectTrigger>
                     <SelectPopup>
-                      <SelectPrimitive.Group className="device-options">
-                        <SelectPrimitive.GroupLabel className="device-group-label">
-                          Run on
-                        </SelectPrimitive.GroupLabel>
+                      <SelectPrimitive.Group className="device-options" aria-label="Android devices">
                         {deviceIds.map((id) => {
                           const state = devices[id];
                           return (
@@ -840,13 +843,6 @@ function App() {
                             </SelectItem>
                           );
                         })}
-                        {!deviceIds.length && deviceError?.command !== "devices" && (
-                          <p className="device-group-label" role="status">
-                            {checkingDevice || devices === null
-                              ? "Looking for devices…"
-                              : "No devices found"}
-                          </p>
-                        )}
                         {deviceError?.command === "devices" && (
                           <p className="error" role="alert">
                             {deviceError.message}
@@ -942,7 +938,8 @@ function App() {
               </div>
             </section>
           ) : page === "debug" ? (
-            !background && <Debug {...{ preview, status, statusError, task, api }} />
+            !background && <Debug openDashboard={() => go("session")}
+              {...{ preview, status, statusError, task, api, showTimings, setShowTimings }} />
           ) : page === "settings" ? (
             <section className="page settings-page">
               <h1>Settings</h1>
@@ -1031,36 +1028,20 @@ function App() {
                   />
                 )}
                 {settingsTab === "integrations" && (
-                  <Integrations request={api} {...{ profile, serial }} minimized={background} />
+                  <Integrations chooseDevice={() => {
+                    go("session");
+                    setPicker(true);
+                    scanDevices();
+                  }} request={api} {...{ profile, serial }} minimized={background} />
                 )}
                 {settingsTab === "data" && (
-                  <div className="panel-grid">
-                    <section className="box settings-card">
-                      <h2>Workspace</h2>
-                      <p className="hint">
-                        Display name, profile, queue, theme, device and Brawl
-                        Stars account settings.
-                      </p>
-                      <Button
-                        disabled={busy}
-                        onClick={() => task(() => api("workspaceFolder"))}
-                      >
-                        Open workspace folder
-                      </Button>
-                    </section>
-                    <section className="box settings-card">
-                      <h2>History and recordings</h2>
-                      <p className="hint">
-                        Match and trophy history, session logs and saved
-                        diagnostic traces.
-                      </p>
-                      <Button
-                        disabled={busy}
-                        onClick={() => task(() => api("historyFolder"))}
-                      >
-                        Open history folder
-                      </Button>
-                    </section>
+                  <div className="tools">
+                    <Button variant="outline" disabled={busy} onClick={() => task(() => api("workspaceFolder"))}>
+                      <FolderOpen /> Open workspace folder
+                    </Button>
+                    <Button variant="outline" disabled={busy} onClick={() => task(() => api("historyFolder"))}>
+                      <FolderOpen /> Open history folder
+                    </Button>
                   </div>
                 )}
               </SettingsContent>

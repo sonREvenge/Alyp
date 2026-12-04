@@ -18,7 +18,7 @@ export function TrophyPush({
 }) {
   const [ready, setReady] = useState(false);
   const [tag, setTag] = useState("");
-  const [goal, setGoal] = useState(0);
+  const [goal, setGoal] = useState("");
   const [snapshot, setSnapshot] = useState(null);
   const [hasKey, setHasKey] = useState(false);
   const [cached, setCached] = useState(false);
@@ -33,7 +33,7 @@ export function TrophyPush({
       .then((saved) => {
         if (disposed) return;
         setTag(saved.tag);
-        setGoal(saved.goal);
+        setGoal(validGoal(saved.goal) ? String(saved.goal) : "");
         setOrder(saved.order);
         setHasKey(saved.hasKey);
         if (saved.snapshot) {
@@ -200,9 +200,6 @@ export function TrophyPush({
   return (
     <section className="page push-page">
       <h1>Push all to</h1>
-      <p className="hint">
-        Queue owned brawlers until each reaches the target.
-      </p>
       <div className="push-layout">
         <form className="box settings-card" onSubmit={load}>
           <h2>
@@ -244,7 +241,8 @@ export function TrophyPush({
               <input
                 name="goal"
                 type="number"
-                min={0}
+                min={1}
+                placeholder="e.g. 1000"
                 step={1}
                 value={goal}
                 onChange={(event) => {

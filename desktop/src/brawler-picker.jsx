@@ -10,8 +10,32 @@ import { useScrollEdges } from "./scroll-edges";
 import { UserRound } from "lucide-react";
 
 const Catalog = React.memo(function Catalog({ shown, selected, choose, stats }) {
+  const [focusedKey, setFocusedKey] = useState(null);
+  const tabStop = shown.find(item => item.key === focusedKey)?.key ?? selected ?? shown[0]?.key;
+  function navigate(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const buttons = event.currentTarget.children;
+    const index = Array.prototype.indexOf.call(buttons, event.target);
+    if (index < 0) return;
+    let next;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = buttons.length - 1; break;
+      case "ArrowLeft": next = index - 1; break;
+      case "ArrowRight": next = index + 1; break;
+      case "ArrowUp":
+      case "ArrowDown": {
+        const columns = getComputedStyle(event.currentTarget).gridTemplateColumns.split(" ").length;
+        next = index + (event.key === "ArrowUp" ? -columns : columns);
+        break;
+      }
+      default: return;
+    }
+    event.preventDefault();
+    buttons[Math.max(0, Math.min(next, buttons.length - 1))].focus();
+  }
   return (
-    <div className="brawler-catalog">
+    <div className="brawler-catalog" role="toolbar" aria-label="Choose a brawler" onKeyDown={navigate}>
       {shown.map((item) => {
         const record = stats.get(item.key);
         return (
@@ -19,6 +43,8 @@ const Catalog = React.memo(function Catalog({ shown, selected, choose, stats }) 
             key={item.key}
             aria-label={"Select " + item.name}
             aria-pressed={selected === item.key}
+            tabIndex={item.key === tabStop ? 0 : -1}
+            onFocus={() => setFocusedKey(item.key)}
             onClick={() => choose(item)}
           >
             {item.icon ? (
@@ -201,8 +227,7 @@ function BrawlerSelection({ selected, rows, add }) {
         ))}
       </div>
       <p className="hint">
-        Reaching any enabled target advances the queue. Zero disables that
-        target.
+        The first target reached advances the queue. Zero disables a target.
       </p>
       {targetRequired && <p className="field-error" role="status">
         Set a target here. Only the last queue entry can run without one.

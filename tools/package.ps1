@@ -83,6 +83,8 @@ try {
     if ($LASTEXITCODE) { throw 'Install ONNX Runtime CUDA' }
     Remove-Item -LiteralPath $cudaWheel.FullName
     Copy-Item -LiteralPath README.md,profile.toml -Destination $bundle
+    $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $bundle 'assets')
+    Copy-Item -LiteralPath assets/dashboard.png -Destination $readmeAssets.FullName
     $env:ALYP_TEST_EXE = Join-Path $bundle 'Alyp.exe'
     $env:ALYP_TEST_LAUNCHER = $env:ALYP_TEST_EXE
     npm.cmd test --prefix desktop

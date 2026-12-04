@@ -94,7 +94,6 @@ export function Welcome({ onSave }) {
       <div className="welcome-layout">
         <main className="welcome-panel">
           <h1>Welcome to Alyp</h1>
-          <p>What should we call you?</p>
           <DisplayNameForm name="" onSave={onSave} welcome />
         </main>
       </div>

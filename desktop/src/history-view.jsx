@@ -83,7 +83,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
         });
         if (current) {
           snapshot.current = result.snapshot;
-          setData(result);
+          setData({ ...result, filters });
         }
       } catch (e) {
         if (current) setError(errorMessage(e));
@@ -142,6 +142,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
     filters.game_mode !== "all" ||
     filters.start ||
     filters.end;
+  const emptyHistory = !loading && !error && data?.filters === filters && data.total === 0 && !hasFilter && filters.view === "matches";
   return (
     <section className="page history-page" aria-busy={loading}>
       <div className="tools spread">
@@ -150,12 +151,12 @@ export function History({ request, busy, exportHistory, importHistory }) {
           <Button variant="outline" onClick={() => setShowTrophies(true)}>
             Trophy history
           </Button>
-          <Button variant="outline" disabled={busy} onClick={importMatches}>
+          <Button variant={emptyHistory ? "default" : "outline"} disabled={busy} onClick={importMatches}>
             Import Pyla history
           </Button>
-          <Button variant="outline" disabled={busy} onClick={exportHistory}>
+          {!emptyHistory && <Button variant="outline" disabled={busy} onClick={exportHistory}>
             Export all matches
-          </Button>
+          </Button>}
           <Button variant="outline" disabled={loading} onClick={reload}>
             Refresh
           </Button>
@@ -168,101 +169,105 @@ export function History({ request, busy, exportHistory, importHistory }) {
       {selectedMatch && (
         <MatchDetails match={selectedMatch} onClose={() => setSelectedMatch(null)} finalFocus={detailsTrigger} />
       )}
-      <div className="history-filters fields">
-        <label>
-          Brawler
-          <input
-            ref={searchField}
-            type="search"
-            aria-label="Filter by brawler"
-            placeholder="Filter by brawler"
-            maxLength={80}
-            value={filters.name}
-            onChange={(e) => filter("name", e.target.value)}
-          />
-        </label>
-        {Boolean(data?.accounts?.length > 1 || filters.account !== null) && (
-          <label>
-            Account
-            <Dropdown
-              label="Filter by account"
-              value={filters.account === null ? "all" : filters.account || "unassigned"}
-              onChange={(value) => filter("account", value === "all" ? null : value === "unassigned" ? "" : value)}
-              options={[
-                ["all", "All accounts"],
-                ...(data?.accounts ?? []).map((tag) => [tag || "unassigned", tag ? `#${tag}` : "Unassigned"]),
-              ]}
-            />
-          </label>
-        )}
-        {showGameModes && (
-          <label>
-            Game mode
-            <Dropdown
-              label="Filter by game mode"
-              value={filters.game_mode}
-              onChange={(value) => filter("game_mode", value)}
-              options={[
-                ["all", "All game modes"],
-                ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode)]),
-                ["unrecorded", "Unrecorded"],
-              ]}
-            />
-          </label>
-        )}
-        <label>
-          From (UTC)
-          <DateField
-            label="From (UTC)"
-            value={filters.start}
-            max={filters.end || undefined}
-            onChange={(value) => filter("start", value)}
-          />
-        </label>
-        <label>
-          To (UTC)
-          <DateField
-            label="To (UTC)"
-            value={filters.end}
-            min={filters.start || undefined}
-            onChange={(value) => filter("end", value)}
-          />
-        </label>
-      </div>
-      <div className="tools spread history-view-controls">
-        <div className="switcher" role="group" aria-label="History view">
-          {[
-            ["matches", "Matches"],
-            ["brawlers", "Brawlers"],
-            ["sessions", "Sessions"],
-          ].map(([value, label]) => (
-            <Button
-              key={value}
-              variant={filters.view === value ? "secondary" : "ghost-muted"}
-              aria-pressed={filters.view === value}
-              onClick={() => filter("view", value)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        {filters.view === "brawlers" && (
-          <label className="history-sort">
-            Sort brawlers
-            <Dropdown
-              label="Sort brawlers"
-              value={filters.sort}
-              onChange={(value) => filter("sort", value)}
-              options={[
-                ["matches", "Most matches"],
-                ["recent", "Recently played"],
-                ["winrate", "Win rate"],
-                ["name", "Name"],
-              ]}
-            />
-          </label>
-        )}
-      </div>
+      {!emptyHistory && (
+        <>
+          <div className="history-filters fields">
+            <label>
+              Brawler
+              <input
+                ref={searchField}
+                type="search"
+                aria-label="Filter by brawler"
+                placeholder="Filter by brawler"
+                maxLength={80}
+                value={filters.name}
+                onChange={(e) => filter("name", e.target.value)}
+              />
+            </label>
+            {Boolean(data?.accounts?.length > 1 || filters.account !== null) && (
+              <label>
+                Account
+                <Dropdown
+                  label="Filter by account"
+                  value={filters.account === null ? "all" : filters.account || "unassigned"}
+                  onChange={(value) => filter("account", value === "all" ? null : value === "unassigned" ? "" : value)}
+                  options={[
+                    ["all", "All accounts"],
+                    ...(data?.accounts ?? []).map((tag) => [tag || "unassigned", tag ? `#${tag}` : "Unassigned"]),
+                  ]}
+                />
+              </label>
+            )}
+            {showGameModes && (
+              <label>
+                Game mode
+                <Dropdown
+                  label="Filter by game mode"
+                  value={filters.game_mode}
+                  onChange={(value) => filter("game_mode", value)}
+                  options={[
+                    ["all", "All game modes"],
+                    ...(data?.game_modes ?? []).map((mode) => [mode, gameModeNames.get(mode)]),
+                    ["unrecorded", "Unrecorded"],
+                  ]}
+                />
+              </label>
+            )}
+            <label>
+              From (UTC)
+              <DateField
+                label="From (UTC)"
+                value={filters.start}
+                max={filters.end || undefined}
+                onChange={(value) => filter("start", value)}
+              />
+            </label>
+            <label>
+              To (UTC)
+              <DateField
+                label="To (UTC)"
+                value={filters.end}
+                min={filters.start || undefined}
+                onChange={(value) => filter("end", value)}
+              />
+            </label>
+          </div>
+          <div className="tools spread history-view-controls">
+            <div className="switcher" role="group" aria-label="History view">
+              {[
+                ["matches", "Matches"],
+                ["brawlers", "Brawlers"],
+                ["sessions", "Sessions"],
+              ].map(([value, label]) => (
+                <Button
+                  key={value}
+                  variant={filters.view === value ? "secondary" : "ghost-muted"}
+                  aria-pressed={filters.view === value}
+                  onClick={() => filter("view", value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            {filters.view === "brawlers" && (
+              <label className="history-sort">
+                Sort brawlers
+                <Dropdown
+                  label="Sort brawlers"
+                  value={filters.sort}
+                  onChange={(value) => filter("sort", value)}
+                  options={[
+                    ["matches", "Most matches"],
+                    ["recent", "Recently played"],
+                    ["winrate", "Win rate"],
+                    ["name", "Name"],
+                  ]}
+                />
+              </label>
+            )}
+          </div>
+        </>
+      )}
       {loading ? (
         <PanelState loading>Loading matches…</PanelState>
       ) : error ? (

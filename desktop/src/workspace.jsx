@@ -112,7 +112,7 @@ export function SettingsPanel({
             </label>
           </div>
           <p className="hint">
-            Use zero for an unlimited session. Changes apply at the next start.
+            Zero means no time limit.
           </p>
           <div className="form-stack">
             {[
@@ -136,11 +136,11 @@ export function SettingsPanel({
           aria-labelledby="device-calibration-title"
         >
           <h2 id="device-calibration-title">Calibration</h2>
-          <p className="hint">Set where Alyp taps on your Android screen.</p>
           <Button variant="outline" onClick={calibrate}>
             Calibrate touch controls
           </Button>
-          <Disclosure title="Trophy counter region">
+          <fieldset className="trophy-region">
+            <legend>Trophy counter region</legend>
             <p className="hint">
               Bounds in percent of the calibrated game area. Enclose only the
               selected brawler's trophy count in the lobby.
@@ -179,11 +179,12 @@ export function SettingsPanel({
                 },
               )}
             </div>
-          </Disclosure>
+          </fieldset>
         </section>
       </div>
       <section className="box settings-card">
         <h2>Performance</h2>
+        <p className="hint">Changes apply when you next start a session.</p>
         <div className="fields">
           <label>
             Inference device
@@ -327,6 +328,7 @@ export function Playstyles({ parsed, setProfile, active }) {
   const { doc, error } = parsed;
   const queue = doc?.queue ?? [{}];
   const priorities = doc?.custom_priorities ?? customActions.map(([action]) => action);
+  const holdIndex = priorities.indexOf("hold");
   return (
     <section className="page">
       <h1>Playstyles</h1>
@@ -334,11 +336,7 @@ export function Playstyles({ parsed, setProfile, active }) {
         <p role="alert">{error}</p>
       ) : (
         <>
-          <p className="hint">
-            {active
-              ? "Stop the session to change the queue’s playstyles."
-              : "Apply a playstyle to the whole queue or edit individual entries in Brawlers."}
-          </p>
+          {active && <p role="status">Stop the session to change playstyles.</p>}
           <div className="playstyle-grid">
             {styles.map(([key, title, description]) => {
               const applied =
@@ -352,9 +350,9 @@ export function Playstyles({ parsed, setProfile, active }) {
                     <div className="fields">
                       {priorities.map((action, index) => (
                         <label key={index}>
-                          Priority {index + 1}
+                          Priority {index + 1}{index > holdIndex && " (skipped)"}
                           <Dropdown
-                            label={`Priority ${index + 1}`}
+                            label={`Priority ${index + 1}${index > holdIndex ? " (skipped after Hold position)" : ""}`}
                             options={customActions}
                             value={action}
                             disabled={active}

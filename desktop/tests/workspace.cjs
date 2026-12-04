@@ -137,7 +137,7 @@ test(
       page.on("pageerror", (e) => errors.push(e.message));
       await page.getByRole("heading", { name: /, Alex$/ }).waitFor();
       await page.getByRole("heading", { name: "Brawler queue" }).waitFor();
-      await page.getByText("1 brawler queued", { exact: true }).waitFor();
+      await page.getByText("Current in-game brawler", { exact: true }).waitFor();
       const gameMode = page.getByRole("combobox", { name: "Game mode", exact: true });
       assert.equal(await gameMode.textContent(), "Automatic");
       assert.equal(
@@ -165,16 +165,12 @@ test(
         0,
       );
       assert.ok(
-        await page.locator(".workspace").evaluate(async (element) => {
+        await page.locator(".dashboard-banner img").evaluate(async (image) => {
           const compact = matchMedia("(max-width: 1440px) and (max-height: 798px) and (max-resolution: 1dppx)").matches;
           const fullHd = matchMedia("(max-width: 1920px) and (max-height: 1080px) and (max-resolution: 1dppx)").matches;
           const file = `wallpapers/${compact ? "compact/" : fullHd ? "full-hd/" : ""}dark.webp`;
-          if (!getComputedStyle(element).backgroundImage.includes(file))
-            return false;
-          const artwork = new Image();
-          artwork.src = new URL(file, document.baseURI);
-          await artwork.decode();
-          return artwork.naturalWidth > 0;
+          await image.decode();
+          return image.currentSrc.endsWith("/" + file) && image.naturalWidth > 0;
         }),
       );
       const screen = await page.context().newCDPSession(page);
@@ -190,12 +186,15 @@ test(
           });
           await page.waitForFunction(async ([file, pixels]) => {
             const url = new URL("wallpapers/" + file, document.baseURI).href;
-            if (!getComputedStyle(document.querySelector(".workspace")).backgroundImage.includes(url))
-              return false;
-            const image = new Image();
-            image.src = url;
+            const image = document.querySelector(".dashboard-banner img");
+            if (image.currentSrc !== url) return false;
             await image.decode();
-            return image.naturalWidth === pixels;
+            const art = image.getBoundingClientRect();
+            const banner = image.closest(".dashboard-banner").getBoundingClientRect();
+            return image.naturalWidth === pixels && art.top >= banner.top - 1 &&
+              art.bottom <= banner.bottom + 1 && art.left >= banner.left - 1 &&
+              art.right <= banner.right + 1 &&
+              Math.abs(art.width - art.height * image.naturalWidth / image.naturalHeight) < 1;
           }, [file, pixels]);
         }
       } finally {
@@ -669,15 +668,18 @@ test(
         name: "Open screenshot",
         exact: true,
       });
+      await imagePicker.waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Open screenshot" }).and(page.locator(":focus")).press("Enter");
       await imagePicker
         .locator('[role="listbox"][aria-busy="false"]')
         .waitFor();
       await imagePicker
         .getByRole("button", { name: "New folder", exact: true })
         .click();
-      await imagePicker
-        .getByLabel("New folder name", { exact: true })
-        .fill("New captures");
+      await imagePicker.getByLabel("New folder name").and(page.locator(":focus")).press("Escape");
+      await imagePicker.getByRole("button", { name: "New folder" }).and(page.locator(":focus")).press("Enter");
+      await imagePicker.getByLabel("New folder name").fill("New captures");
       await imagePicker
         .getByRole("button", { name: "Create folder", exact: true })
         .click();
@@ -764,7 +766,7 @@ test(
       );
       await page.getByRole("button", { name: "Debug", exact: true }).click();
       await page
-        .getByText("Start a session in Dashboard to see the game here.")
+        .getByText("No active session.")
         .waitFor();
       assert.equal(
         await page
@@ -925,13 +927,12 @@ test(
       assert.equal(await settingsViewport.evaluate((element) => element.scrollTop), 0);
       await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), settingsWindow);
       await page.getByRole("button", { name: "Advanced performance", exact: true }).click();
-      const trophyRegion = page.getByRole("button", {
+      const trophyRegion = page.getByRole("group", {
         name: "Trophy counter region",
         exact: true,
       });
-      await trophyRegion.click();
-      const leftBound = page.getByLabel("Left (%)", { exact: true });
-      const rightBound = page.getByLabel("Right (%)", { exact: true });
+      const leftBound = trophyRegion.getByLabel("Left (%)", { exact: true });
+      const rightBound = trophyRegion.getByLabel("Right (%)", { exact: true });
       const oldLeft = await leftBound.inputValue();
       await leftBound.fill(await rightBound.inputValue());
       await page
@@ -939,7 +940,6 @@ test(
         .waitFor();
       await leftBound.press("Escape");
       assert.equal(await leftBound.inputValue(), oldLeft);
-      await trophyRegion.click();
       await page
         .getByRole("combobox", { name: "Inference device", exact: true })
         .click();
@@ -1259,14 +1259,8 @@ test(
         );
       }
       const waitForWallpaper = (theme) => page.waitForFunction(async (theme) => {
-        const style = getComputedStyle(document.querySelector(".workspace"));
-        const url = style.backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
-        if (!url?.endsWith("/" + theme + ".webp")) return false;
-        if (document.documentElement.dataset.palette === theme &&
-            style.getPropertyValue("--dashboard-shade") !== style.getPropertyValue("--palette-background"))
-          return false;
-        const image = new Image();
-        image.src = url;
+        const image = document.querySelector(".dashboard-banner img");
+        if (!image?.currentSrc.endsWith("/" + theme + ".webp")) return false;
         await image.decode();
         return image.naturalWidth > 0;
       }, theme);
@@ -1381,7 +1375,11 @@ test(
         .click();
       await page.getByLabel("Player tag").fill("#ppy");
       await page.getByLabel("Brawl Stars API key").fill("fixture-token");
-      await page.getByLabel("Trophy target per brawler").fill("500");
+      const target = page.getByLabel("Trophy target per brawler");
+      assert.equal(await target.inputValue(), "");
+      await target.fill("0");
+      assert.equal(await target.evaluate(input => input.validity.rangeUnderflow), true);
+      await target.fill("500");
       await page
         .getByRole("button", { name: "Preview queue", exact: true })
         .click();
@@ -1807,6 +1805,8 @@ test(
       await page.getByText("Latest game frame", { exact: true }).waitFor();
       await page.getByText(/^(?:1[4-9]|2\d) FPS preview$/).waitFor();
       await page.getByText("40 FPS capture", { exact: true }).waitFor();
+      assert.equal(await page.getByText("164 ms last menu read", { exact: true }).count(), 0);
+      await page.getByRole("button", { name: "Frame details" }).click();
       await page.getByText("164 ms last menu read", { exact: true }).waitFor();
       await page.getByText("1280 × 720", { exact: true }).waitFor();
       await page.getByText("20 FPS decisions", { exact: true }).waitFor();
@@ -1867,6 +1867,7 @@ test(
         (await readFile(jpeg)).subarray(0, 2).toString("hex"),
         "ffd8",
       );
+      await page.getByRole("button", { name: "Frame details", expanded: true }).waitFor();
       await page.getByText(/12 ms/).waitFor();
       await app.evaluate(() => {
         globalThis.fixtureStatusError = true;

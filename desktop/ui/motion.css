@@ -86,7 +86,7 @@
       visibility var(--motion-surface);
   }
 
-  :is(.dashboard-content > h1, .workspace > .page:not(.dashboard, .settings-page), .welcome-panel) {
+  :is(.dashboard-banner > h1, .workspace > .page:not(.dashboard, .settings-page), .welcome-panel) {
     animation: content-in var(--motion-surface) var(--motion-ease);
   }
   .settings-content {

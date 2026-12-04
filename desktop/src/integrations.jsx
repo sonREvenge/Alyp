@@ -20,7 +20,7 @@ const reportIntervals = [0, 5, 15, 30, 60].map((minutes) => [
   String(minutes), minutes === 0 ? "Off" : `Every ${minutes} minutes`,
 ]);
 
-export function Integrations({ request, serial, profile, minimized }) {
+export function Integrations({ chooseDevice, request, serial, profile, minimized }) {
   const [states, setStates] = useState(null);
   const [statusError, setStatusError] = useState("");
   const [error, setError] = useState("");
@@ -115,11 +115,9 @@ export function Integrations({ request, serial, profile, minimized }) {
   return (
     <>
       <p className="hint">
-        {serial
-          ? "Start uses the current dashboard queue on the device connected to this bot."
-          : "Select an Android device in Dashboard to start a bot."}{" "}
-        Closing Alyp disconnects its bots.
+        {serial ? "Bots use the dashboard queue. " : ""}Keep Alyp open while connected.
       </p>
+      {!serial && <Button variant="outline" onClick={chooseDevice}>Select Android device</Button>}
       {(error || statusError) && (
         <p role="alert" className="error">
           {error || statusError}

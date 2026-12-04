@@ -514,12 +514,9 @@ export function Profile({
             Add brawler
           </Button>
 
-          <p className="hint">
-            {issue ||
-              (canAddUnlimited
-                ? "Set a target to zero to disable it. Only the last entry can run indefinitely."
-                : "Set a target for the last entry before adding another unlimited entry.")}
-          </p>
+          {(issue || !canAddUnlimited) && (
+            <p className="hint">{issue || "Only the last entry can run without a target."}</p>
+          )}
         </div>
       )}
     </section>

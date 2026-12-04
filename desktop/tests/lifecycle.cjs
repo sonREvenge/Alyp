@@ -110,16 +110,20 @@ test("workspace motion responds to hover, keyboard and reduced motion", async (t
 
   await settings.click();
   await page.getByRole("button", { name: "Device & performance" }).click();
-  const disclosure = page.getByRole("button", { name: "Trophy counter region" });
+  const region = page.getByRole("group", { name: "Trophy counter region" });
+  for (const bound of ["Left", "Top", "Right", "Bottom"]) {
+    assert.ok(await region.getByLabel(bound + " (%)").isVisible());
+  }
+  const disclosure = page.getByRole("button", { name: "Advanced performance" });
   const id = await disclosure.getAttribute("aria-controls");
   const content = page.locator(`[id="${id}"]`);
-  const left = content.getByLabel("Left (%)");
+  const threads = content.getByLabel("CPU inference threads");
   assert.ok(await content.evaluate((panel) => panel.inert));
-  assert.equal(await left.isVisible(), false);
+  assert.equal(await threads.isVisible(), false);
   await disclosure.press("Space");
   assert.equal(await disclosure.getAttribute("aria-expanded"), "true");
   assert.ok(await content.evaluate((panel) => getComputedStyle(panel).transitionProperty.includes("height")));
-  await left.waitFor();
+  await threads.waitFor();
   await page.keyboard.press("Tab");
   assert.ok(await content.evaluate((panel) => panel.contains(document.activeElement)));
 
@@ -130,6 +134,45 @@ test("workspace motion responds to hover, keyboard and reduced motion", async (t
   assert.equal(await content.evaluate((panel) => panel.offsetHeight), 0);
   await page.keyboard.press("Tab");
   assert.equal(await content.evaluate((panel) => panel.contains(document.activeElement)), false);
+});
+
+test("first-run controls lead to the device picker and keep empty views actionable", async (t) => {
+  const { app, page } = await (await fixture(t)).launch();
+  await app.evaluate(({ BrowserWindow, ipcMain }) => {
+    BrowserWindow.getAllWindows()[0].setSize(780, 600);
+    const dispatch = ipcMain._invokeHandlers.get("alyp");
+    ipcMain.removeHandler("alyp");
+    ipcMain.handle("alyp", (event, cmd, args) =>
+      cmd === "devices" ? {} : dispatch(event, cmd, args));
+  });
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.reload();
+  await page.getByText("Current in-game brawler", { exact: true }).waitFor();
+  await button("History").click();
+  await page.getByText("No matches recorded.", { exact: true }).waitFor();
+  assert.equal(await button("Export all matches").count(), 0);
+  assert.equal(await button("Import Pyla history").isEnabled(), true);
+  await button("Logs").click();
+  await page.getByText("No session events recorded.", { exact: true }).waitFor();
+  assert.equal(await button("Follow latest").count(), 0);
+  await button("Debug").click();
+  await button("Open dashboard").click();
+  await page.getByRole("region", { name: "Dashboard controls" }).waitFor();
+  await button("Settings").click();
+  await button("Integrations").click();
+  await button("Select Android device").click();
+  await page.getByRole("option", { name: "Add by address" }).waitFor();
+  assert.equal((await page.getByRole("listbox").innerText()).trim(), "Add by address");
+  await page.keyboard.press("Escape");
+  await button("Playstyles").click();
+  await page.getByRole("combobox", { name: "Priority 1", exact: true }).click();
+  await page.getByRole("option", { name: "Hold position" }).click();
+  assert.equal(await page.getByRole("combobox", { name: /skipped after Hold position/ }).count(), 4);
+  await button("Brawlers").click();
+  await button("Select Bull").click();
+  const catalog = await page.getByRole("region", { name: "Brawler catalog" }).boundingBox();
+  const editor = await page.getByRole("region", { name: "Selected brawler" }).boundingBox();
+  assert.ok(editor.x >= catalog.x + catalog.width);
 });
 
 test("saving a profile persists it and retries a failed bot update", async (t) => {
@@ -268,7 +311,7 @@ test("device picker follows Android authorization for the remembered device", as
   await page.reload();
   const picker = page.getByRole("combobox", { name: "Select Android device" });
   const start = page.getByRole("button", { name: "Start", exact: true });
-  await picker.filter({ hasText: "phone (Unauthorized)" }).waitFor();
+  await picker.filter({ hasText: /^phone$/ }).waitFor();
   await page.getByText(/Approve USB debugging on the device/).waitFor();
   assert.ok(await start.isDisabled());
   await picker.click();
@@ -283,11 +326,11 @@ test("device picker follows Android authorization for the remembered device", as
   await page.getByRole("alert").filter({ hasText: "ADB device discovery timed out" }).waitFor();
   assert.equal(await phone.count(), 0);
   await page.keyboard.press("Escape");
-  await picker.filter({ hasText: "phone (Unknown)" }).waitFor();
+  await page.getByText("Couldn’t check Android devices.", { exact: true }).waitFor();
   assert.ok(await start.isDisabled());
   await app.evaluate(() => { globalThis.fixtureScanFailed = false; });
   await page.getByRole("button", { name: "Refresh devices", exact: true }).click();
-  await picker.filter({ hasNotText: "Unknown" }).waitFor();
+  await page.getByText("Couldn’t check Android devices.", { exact: true }).waitFor({ state: "detached" });
   assert.ok(await start.isEnabled());
   await picker.click();
   await page.getByRole("option", { name: "Add by address" }).click();
@@ -339,7 +382,8 @@ test("the dashboard discovers a newly started emulator and notices when it stops
   assert.ok(await start.isEnabled());
   await app.evaluate(() => { globalThis.emulatorRunning = false; });
   await page.clock.fastForward(12500);
-  await picker.filter({ hasText: "127.0.0.1:5555 (Disconnected)" }).waitFor();
+  await page.getByText("Reconnect the selected device or choose another.", { exact: true }).waitFor();
+  assert.equal(await picker.textContent(), "127.0.0.1:5555");
   assert.ok(await start.isDisabled());
   assert.deepEqual((await app.evaluate(() => globalThis.scans)).slice(-2), [true, false]);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -447,14 +491,15 @@ test("Dashboard keeps the result visible when the device disconnects", async (t)
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const reconnect = page.getByText("Reconnect the selected device or choose another.", { exact: true });
   await reconnect.waitFor();
-  const deviceLabel = page.getByText(`${serial} (Offline)`, { exact: true });
+  const deviceLabel = page.locator("#selected-android-device");
   const picker = page.getByRole("combobox", { name: "Select Android device" });
   const refresh = page.getByRole("button", { name: "Refresh devices", exact: true });
   await deviceLabel.waitFor();
   const [pickerBox, startBox, noticeBox, refreshBox] = await Promise.all(
     [picker, start, reconnect, refresh].map((control) => control.boundingBox()),
   );
-  assert.ok(pickerBox.width > startBox.width);
+  assert.ok(Math.abs(pickerBox.width - startBox.width) < 1);
+  assert.equal(await deviceLabel.textContent(), serial);
   assert.ok(await deviceLabel.evaluate((label) => label.scrollWidth === label.clientWidth));
   assert.ok(Math.abs(noticeBox.y + noticeBox.height / 2 - refreshBox.y - refreshBox.height / 2) < 1);
   assert.ok(await result.isVisible());
@@ -528,7 +573,7 @@ test("trophy push keeps the roster tied to its player and preserves combat setti
   await page.getByRole("button", { name: /^Push all to/ }).click();
   const target = page.getByLabel("Trophy target per brawler");
   const queuePreview = page.getByRole("region", { name: "Queue preview" });
-  assert.equal(await target.inputValue(), "0");
+  assert.equal(await target.inputValue(), "");
   assert.equal(await queuePreview.count(), 0);
   await target.fill("500");
   await page.getByText("1 of 2 owned brawlers below 500 trophies.").waitFor();
@@ -641,6 +686,16 @@ test("adding from filtered results uses the visible brawler and its own targets"
   await page.getByRole("button", { name: /^Brawlers/ }).click();
   const search = page.getByRole("searchbox", { name: "Search brawlers" });
   const selection = page.getByRole("region", { name: "Selected brawler" });
+  const catalog = page.getByRole("toolbar", { name: "Choose a brawler" });
+  const tabStop = catalog.locator('button[tabindex="0"]');
+  await tabStop.press("Home");
+  await tabStop.press("ArrowRight");
+  assert.equal(await catalog.getByRole("button").nth(1).evaluate(el => el === document.activeElement), true);
+  await tabStop.press("End");
+  await tabStop.press("Enter");
+  assert.equal(await catalog.getByRole("button").last().getAttribute("aria-pressed"), "true");
+  await tabStop.press("Tab");
+  assert.equal(await selection.getByLabel("Target matches").evaluate(el => el === document.activeElement), true);
   await search.fill("mrp");
   await selection.getByRole("heading", { name: "Mr. P" }).waitFor();
   await selection.getByLabel("Target matches").fill("7");

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Download, Monitor } from "lucide-react";
+import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 
 const emptyPreview = { image: null, cursor: null, status: null };
@@ -31,7 +32,7 @@ export function createPreview() {
   };
 }
 
-export function Debug({ preview, status: session, statusError, task, api }) {
+export function Debug({ openDashboard, preview, status: session, statusError, task, api, showTimings, setShowTimings }) {
   const { image, status } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const current = status ?? session;
   const imageSource = useMemo(() => image && "data:image/jpeg;base64," + image, [image]);
@@ -110,13 +111,16 @@ export function Debug({ preview, status: session, statusError, task, api }) {
                 ? "Waiting for the session engine…"
                 : current.active
                 ? (!current.selection && current.state) || "Waiting for a game frame…"
-                : "Start a session in Dashboard to see the game here."}
+                : "No active session."}
             </p>
+            {!current.active && !statusError && (
+              <Button variant="outline" onClick={openDashboard}>Open dashboard</Button>
+            )}
           </div>
         )}
         {image && current.active && !live && !statusError && !current.selection && current.state && (
           <p className="debug-interruption" role="status">
-            {current.frame_stale ? "Waiting for a fresh Android frame" : current.state}
+            {current.paused ? "Session paused" : current.frame_stale ? "Waiting for a fresh Android frame" : current.state}
           </p>
         )}
         {(timings || (live && current.delivery)) && (
@@ -129,9 +133,13 @@ export function Debug({ preview, status: session, statusError, task, api }) {
                 {rates.processing != null && <span>{rates.processing} FPS decisions</span>}
               </>
             )}
-            {current.delivery && <span>{current.delivery}</span>}
-            {timings && (
-              <>
+            {timings && <Button variant="ghost-muted" size="sm" aria-expanded={showTimings}
+              aria-controls={showTimings ? "debug-timings" : undefined} onClick={() => setShowTimings(value => !value)}>
+              Frame details
+            </Button>}
+            {timings && showTimings && (
+              <div id="debug-timings" className="tools debug-timings">
+                {current.delivery && <span>{current.delivery}</span>}
                 {timings.capture === "video" && <span>H.264</span>}
                 {timings.capture === "snapshot" && <span>PNG</span>}
                 {timings.capture_size && <span>{timings.capture_size.join(" × ")}</span>}
@@ -146,8 +154,9 @@ export function Debug({ preview, status: session, statusError, task, api }) {
                 {current.frame_age_ms != null
                   ? <span>{current.frame_age_ms} ms frame age</span>
                   : current.ms != null && <span>{current.ms} ms processing latency</span>}
-              </>
+              </div>
             )}
+            {!timings && current.delivery && <span>{current.delivery}</span>}
           </footer>
         )}
       </figure>
