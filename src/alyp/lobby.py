@@ -268,7 +268,7 @@ def trophy_count(words, region):
     return None
 
 
-def result_of(words):
+def result_of(words, *, showdown=False):
     for word in words:
         if word.point[1] > 0.55:
             continue
@@ -283,6 +283,10 @@ def result_of(words):
         rank = re.fullmatch(r"(?:rank|rang|classement)\s*(\d{1,2})", text)
         if rank and int(rank[1]) > 0:
             return f"rank-{int(rank[1])}"
+        if showdown and 0.02 <= word.point[0] <= 0.30 and word.point[1] <= 0.15:
+            clipped = re.fullmatch(r"(?:ank|nk|k)\s*(10|[1-9])", text)
+            if clipped and find(words, ("exit", "quitter"), (0.75, 0.80, 1, 1)):
+                return f"rank-{clipped[1]}"
     return None
 
 

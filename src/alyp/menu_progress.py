@@ -384,7 +384,7 @@ class MenuProgress:
                 self.last_progress = now
                 self.next_menu_capture = (time.monotonic() if touch else now) + 0.35
                 return False
-        outcome = screen.label if group == "result" else result_of(words) if not screen else None
+        outcome = screen.label if group == "result" else result_of(words, showdown=self.showdown) if not screen else None
         if (
             not screen and outcome is None and not (self.reconnecting or connection_suspected)
             and not self.matches.complete and self.matches.start is None and self.note_intro(words)
