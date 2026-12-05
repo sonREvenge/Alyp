@@ -49,6 +49,7 @@ try {
     platform: mac ? "darwin" : "win32",
     arch: mac ? process.arch : "x64",
     appBundleId: "com.alyp.desktop",
+    extendInfo: mac ? { LSMinimumSystemVersion: "15.0" } : undefined,
     electronVersion: manifest.devDependencies.electron,
     prune: false,
     asar: true,

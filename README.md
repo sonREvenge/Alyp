@@ -12,7 +12,7 @@ Download the [Windows ZIP](https://github.com/sonREvenge/Alyp/releases/latest/do
 2. In **Brawlers**, add a brawler and set a target. To bring Colt to 1,000 trophies, set **Trophies** to `1000` and leave **Matches** and **Wins** at `0`. Use matches or wins for Friendly Battle.
 3. In **Dashboard**, select your device and click **Start**. **Automatic** reads the game mode from the lobby. A manual selection sets combat behavior for the whole queue. Profile edits apply the next time you start.
 
-## Run on macOS
+## Run on macOS 15 or later
 
 Download the ZIP for [Apple Silicon](https://github.com/sonREvenge/Alyp/releases/latest/download/Alyp-macos-arm64.zip) or [Intel](https://github.com/sonREvenge/Alyp/releases/latest/download/Alyp-macos-x86_64.zip). Extract it, move **Alyp.app** to Applications and open it. Connect an Android phone with USB debugging enabled or start an Android emulator with ADB enabled. Accept the debugging prompt on the Android device, then select it in Alyp.
 

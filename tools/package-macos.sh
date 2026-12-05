@@ -40,6 +40,7 @@ engine="$app/Contents/Resources/engine"
 codesign --verify --deep --strict "$app"
 version=$(node -p "require('./desktop/package.json').version")
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$version" ]]
+[[ "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" == "15.0" ]]
 "$engine/platform-tools/adb" version
 "$engine/alyp-engine" doctor
 ALYP_TEST_EXE="$app/Contents/MacOS/Alyp" npm test --prefix desktop
