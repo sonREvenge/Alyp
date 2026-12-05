@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { execFile, spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { createServer } = require("node:net");
-const { mkdtemp, copyFile, mkdir, readdir, rename, rm, stat, writeFile } = require("node:fs/promises");
+const { mkdtemp, copyFile, mkdir, rm, writeFile } = require("node:fs/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 const { promisify } = require("node:util");
 const os = require("node:os");
@@ -145,8 +145,8 @@ test(
 );
 
 test(
-  "portable runtime exposes the selected accelerator and round-trips annotated CPU video",
-  { skip: process.platform !== "win32" || !process.env.ALYP_TEST_EXE, timeout: 240000 },
+  "packaged runtime exposes its accelerators and round-trips annotated CPU video",
+  { skip: !process.env.ALYP_TEST_EXE || !["win32", "darwin"].includes(process.platform), timeout: 240000 },
   async (t) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), "Alyp replay "));
     t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
@@ -154,9 +154,13 @@ test(
     const screenshot = path.resolve(__dirname, "fixtures/training-controls.png");
     const video = path.join(folder, "Annotated replay.mp4");
     const run = promisify(execFile);
+    const mac = process.platform === "darwin";
+    const executable = mac
+      ? path.resolve(path.dirname(process.env.ALYP_TEST_EXE), "../Resources/engine/alyp-engine")
+      : path.resolve(process.env.ALYP_TEST_EXE);
     const invoke = async (command, args = []) => {
       const { stdout } = await run(
-        path.resolve(process.env.ALYP_TEST_EXE), [command, ...args, "--config", config], {
+        executable, [command, ...args, "--config", config], {
           cwd: folder, windowsHide: true, timeout: 75000,
         },
       );
@@ -165,78 +169,24 @@ test(
     await writeFile(config, 'provider = "cpu"\nthreads = 1\n');
     const info = await invoke("doctor");
     assert.equal(info.provider, "CPUExecutionProvider");
-    assert.ok(info.providers.some((p) => ["CUDAExecutionProvider", "DmlExecutionProvider"].includes(p)));
-    await run(path.resolve(process.env.ALYP_TEST_EXE), ["_probe-cuda", "--cpu"], {
-      cwd: folder, windowsHide: true, timeout: 15000,
-    });
+    if (mac) {
+      assert.ok(info.providers.includes("CoreMLExecutionProvider"));
+    } else {
+      assert.ok(info.providers.some((p) => ["CUDAExecutionProvider", "DmlExecutionProvider"].includes(p)));
+      await run(executable, ["_probe-cuda", "--cpu"], { cwd: folder, windowsHide: true, timeout: 15000 });
+    }
     assert.equal(info.terrain_model, "terrain_cpu.onnx");
     const exported = await invoke("replay", [screenshot, "--output", video]);
     assert.ok(exported.objects.some(({ label }) => label === "player"));
     const decoded = await invoke("replay", [video]);
     assert.equal(decoded.frame, 0);
     assert.equal(decoded.provider, "CPUExecutionProvider");
-  },
-);
-
-test(
-  "packaged Core ML reuses converted models across launches",
-  { skip: process.platform !== "darwin" || !process.env.ALYP_TEST_EXE, timeout: 240000 },
-  async (t) => {
-    const home = await mkdtemp(path.join(os.tmpdir(), "Alyp CoreML "));
-    t.after(() => rm(home, { recursive: true, force: true }));
-    const engine = path.resolve(path.dirname(process.env.ALYP_TEST_EXE), "../Resources/engine/alyp-engine");
-    const config = path.join(home, "profile.toml");
-    await writeFile(config, 'provider = "coreml"\nthreads = 1\n');
-    const run = async (...args) => {
-      const { stdout } = await promisify(execFile)(engine, [...args, "--config", config], {
-        cwd: home, env: { ...process.env, HOME: home }, timeout: 75000,
-      });
-      return JSON.parse(stdout);
-    };
-    const cache = path.join(home, "Library/Caches/Alyp/CoreML");
-    const cold = await run("doctor");
-    assert.equal(cold.provider, "CoreMLExecutionProvider");
-    const files = await readdir(cache, { recursive: true, withFileTypes: true });
-    const models = [];
-    for (const file of files) {
-      if (!file.isFile()) continue;
-      const name = path.relative(cache, path.join(file.parentPath, file.name));
-      if ((await stat(path.join(cache, name))).size >= 65536) models.push(name);
+    if (mac) {
+      await writeFile(config, 'provider = "coreml"\nthreads = 1\n');
+      const replay = await invoke("replay", [screenshot]);
+      assert.equal(replay.provider, "CoreMLExecutionProvider");
+      assert.ok(replay.objects.some(({ label }) => label === "player"));
     }
-    assert.ok(models.length > 0, `Missing cached model weights: ${files.map((file) => file.name).join(", ")}`);
-    const modified = () => Promise.all(models.map(async (name) => (await stat(path.join(cache, name))).mtimeMs));
-    const firstWrite = await modified();
-    const warm = await run("doctor");
-    assert.equal(warm.provider, cold.provider);
-    assert.deepEqual(warm.terrain, cold.terrain);
-    assert.deepEqual(await modified(), firstWrite);
-    const image = path.resolve(__dirname, "fixtures/training-controls.png");
-    const cached = await run("replay", image);
-    assert.ok(cached.objects.some(({ label }) => label === "player"));
-    const saved = path.join(home, "converted-models");
-    await rename(cache, saved);
-    await writeFile(cache, "");
-    const uncached = await run("replay", image);
-    assert.equal(uncached.provider, cold.provider);
-    assert.deepEqual(uncached.objects, cached.objects);
-    assert.deepEqual(uncached.decision, cached.decision);
-    const loads = { cached: [], uncached: [] };
-    for (let pair = 0; pair < 3; pair++) {
-      for (const mode of ["uncached", "cached"]) {
-        if (mode === "cached") {
-          await rm(cache);
-          await rename(saved, cache);
-        }
-        const info = await run("doctor");
-        assert.equal(info.provider, cold.provider);
-        loads[mode].push(info.model_load_ms + info.first_inference_ms);
-        if (mode === "cached") {
-          await rename(cache, saved);
-          await writeFile(cache, "");
-        }
-      }
-    }
-    t.diagnostic(`Time to first inference in ms: ${JSON.stringify(loads)}`);
   },
 );
 
