@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { execFile, spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { createServer } = require("node:net");
-const { mkdtemp, copyFile, mkdir, readdir, rm, stat, writeFile } = require("node:fs/promises");
+const { mkdtemp, copyFile, mkdir, readdir, rename, rm, stat, writeFile } = require("node:fs/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 const { promisify } = require("node:util");
 const os = require("node:os");
@@ -210,16 +210,33 @@ test(
     assert.equal(warm.provider, cold.provider);
     assert.deepEqual(warm.terrain, cold.terrain);
     assert.deepEqual(await modified(), firstWrite);
-    t.diagnostic(`Model load, cold ${cold.model_load_ms} ms, cached ${warm.model_load_ms} ms`);
     const image = path.resolve(__dirname, "fixtures/training-controls.png");
     const cached = await run("replay", image);
     assert.ok(cached.objects.some(({ label }) => label === "player"));
-    await rm(cache, { recursive: true });
+    const saved = path.join(home, "converted-models");
+    await rename(cache, saved);
     await writeFile(cache, "");
     const uncached = await run("replay", image);
     assert.equal(uncached.provider, cold.provider);
     assert.deepEqual(uncached.objects, cached.objects);
     assert.deepEqual(uncached.decision, cached.decision);
+    const loads = { cached: [], uncached: [] };
+    for (let pair = 0; pair < 3; pair++) {
+      for (const mode of ["uncached", "cached"]) {
+        if (mode === "cached") {
+          await rm(cache);
+          await rename(saved, cache);
+        }
+        const info = await run("doctor");
+        assert.equal(info.provider, cold.provider);
+        loads[mode].push(info.model_load_ms + info.first_inference_ms);
+        if (mode === "cached") {
+          await rename(cache, saved);
+          await writeFile(cache, "");
+        }
+      }
+    }
+    t.diagnostic(`Time to first inference in ms: ${JSON.stringify(loads)}`);
   },
 );
 
