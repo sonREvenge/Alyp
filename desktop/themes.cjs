@@ -83,6 +83,18 @@ const palettes = {
     muted: "#d0bda3",
     ring: "#f1c27b",
   },
+  christmas: {
+    label: "Christmas",
+    background: "#101922",
+    sidebar: "#14212a",
+    card: "#1c2b36",
+    popover: "#263844",
+    primary: "#ee9297",
+    primaryForeground: "#391216",
+    foreground: "#edf4f7",
+    muted: "#adbfca",
+    ring: "#edc48b",
+  },
 };
 const themeOptions = ["system", ...Object.keys(palettes)];
 module.exports = { palettes, themeOptions };

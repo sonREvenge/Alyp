@@ -380,11 +380,13 @@ test("the dashboard discovers a newly started emulator and notices when it stops
   await page.clock.fastForward(5500);
   await picker.filter({ hasText: "127.0.0.1:5555" }).waitFor();
   assert.ok(await start.isEnabled());
+  const connectedPosition = await start.boundingBox();
   await app.evaluate(() => { globalThis.emulatorRunning = false; });
   await page.clock.fastForward(12500);
   await page.getByText("Reconnect the selected device or choose another.", { exact: true }).waitFor();
   assert.equal(await picker.textContent(), "127.0.0.1:5555");
   assert.ok(await start.isDisabled());
+  assert.deepEqual(await start.boundingBox(), connectedPosition);
   assert.deepEqual((await app.evaluate(() => globalThis.scans)).slice(-2), [true, false]);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const scans = await app.evaluate(() => globalThis.scans.length);
@@ -834,6 +836,26 @@ test("queue dragging scrolls at the edge and preserves the entry being edited", 
   assert.equal(await strip.locator("[data-drop]").count(), 0);
 });
 
+test("the sidebar dancer preference survives a restart", async (t) => {
+  const context = await fixture(t);
+  const first = await context.launch();
+  await first.page.locator(".sidebar-art img").waitFor();
+  async function appearance(page) {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    return page.getByRole("checkbox", { name: "Show sidebar dancer" });
+  }
+  await (await appearance(first.page)).uncheck();
+  await first.page.locator(".sidebar-art img").waitFor({ state: "detached" });
+  await close(first.app);
+  const { page } = await context.launch();
+  const dancer = await appearance(page);
+  assert.equal(await dancer.isChecked(), false);
+  assert.equal(await page.locator(".sidebar-art img").count(), 0);
+  await dancer.check();
+  await page.locator(".sidebar-art img").waitFor();
+});
+
 test("queue keyboard navigation and reordering keep focus and the unlimited entry last", async (t) => {
   const context = await fixture(t);
   const queue = ["Shelly", "Nita", "Bull", "Colt", "Rico", "Brock", "Bo", "Buzz"].map(
@@ -849,8 +871,19 @@ test("queue keyboard navigation and reordering keep focus and the unlimited entr
   const focused = (index) => strip.locator(`#queue-entry-${index}:focus`).waitFor({ timeout: 2000 });
   const names = () => strip.locator("strong").allTextContents();
 
+  const scrollbar = page.getByRole("slider", { name: "Scroll brawler queue" });
+  const track = await scrollbar.boundingBox();
+  assert.ok(track && track.y + track.height <= (await strip.boundingBox()).y + 1);
+  await page.mouse.move(track.x + 8, track.y + track.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width - 1, track.y + track.height / 2, { steps: 8 });
+  await page.mouse.up();
+  assert.ok(await strip.evaluate(el => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1));
+  await scrollbar.press("Home");
+  assert.equal(await strip.evaluate(el => el.scrollLeft), 0);
   await entry(0).press("End");
   await focused(7);
+  await page.waitForFunction(() => document.querySelector(".queue-scrollbar").valueAsNumber >= 99);
   assert.ok(await strip.evaluate(element => element.scrollLeft > 0));
   assert.ok(await entry(7).evaluate(button => {
     const card = button.parentElement.getBoundingClientRect();

@@ -12,7 +12,7 @@ const pages = [
   ["debug", "Debug", Bug],
 ];
 
-export function AppSidebar({ page, navigate, toggle }) {
+export function AppSidebar({ page, navigate, toggle, showDancer }) {
   function link(key, label, Icon) {
     const active = page === key || (key === "settings" && page === "calibration");
     return (
@@ -44,6 +44,9 @@ export function AppSidebar({ page, navigate, toggle }) {
           ))}
         </SidebarMenu>
       </SidebarGroup>
+      <div className="sidebar-art" aria-hidden="true">
+        {showDancer && <img src="shigure-ui-dance.gif" alt="" width="200" height="155" draggable={false} />}
+      </div>
       <div className="sidebar-settings">{link("settings", "Settings", Settings)}</div>
     </aside>
   );

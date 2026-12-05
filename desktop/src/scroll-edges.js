@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 const closed = { start: false, end: false };
 
-export function useScrollEdges(contentKey, horizontal = false) {
+export function useScrollEdges(contentKey, horizontal = false, onMeasure) {
   const viewport = useRef(null);
   const [edges, setEdges] = useState(closed);
   useLayoutEffect(() => {
@@ -17,6 +17,7 @@ export function useScrollEdges(contentKey, horizontal = false) {
         : [element.scrollTop, element.clientHeight, element.scrollHeight];
       const start = offset > 1;
       const end = offset + size < extent - 1;
+      onMeasure?.(offset, size, extent);
       setEdges((previous) =>
         previous.start === start && previous.end === end
           ? previous
@@ -33,6 +34,6 @@ export function useScrollEdges(contentKey, horizontal = false) {
       observer.disconnect();
       element.removeEventListener("scroll", update);
     };
-  }, [horizontal, contentKey]);
+  }, [horizontal, contentKey, onMeasure]);
   return [viewport, edges];
 }

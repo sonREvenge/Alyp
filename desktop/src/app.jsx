@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { AppSidebar } from "./app-sidebar";
+import { Checkbox } from "../ui/Checkbox";
 import { createPreview, Debug } from "./debug-view";
 import { IconButton } from "../ui/IconButton";
 import { Logs } from "./logs-view";
@@ -108,6 +109,7 @@ function App() {
   const [hidden, setHidden] = useState(() => document.hidden);
   const background = minimized || hidden;
   const [theme, setTheme] = useState(null);
+  const [sidebarDancer, setSidebarDancer] = useState(false);
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -178,6 +180,17 @@ function App() {
   async function saveDisplayName(displayName) {
     setDisplayName(await api("saveDisplayName", { displayName }));
   }
+  function changeSidebarDancer(enabled) {
+    task(async () => {
+      setSidebarDancer(enabled);
+      try {
+        await api("setSidebarDancer", { enabled });
+      } catch (error) {
+        setSidebarDancer(!enabled);
+        throw error;
+      }
+    });
+  }
   async function task(fn) {
     if (working.current) return;
     working.current = true;
@@ -237,6 +250,7 @@ function App() {
     api("init")
       .then((v) => {
         setTheme(themeOptions.includes(v.theme) ? v.theme : "dark");
+        setSidebarDancer(v.sidebarDancer);
         setSerial(v.device);
         setAddress(v.deviceAddress);
         setRoster({ tag: v.rosterTag, roster: v.roster });
@@ -695,7 +709,7 @@ function App() {
         aria-busy={busy || quitting}
         inert={quitting}
       >
-        {sidebar && <AppSidebar page={page} navigate={go} toggle={sidebarToggle} />}
+        {sidebar && <AppSidebar page={page} navigate={go} toggle={sidebarToggle} showDancer={sidebarDancer && !background} />}
         <main
           className="workspace"
           data-page={page}
@@ -748,7 +762,7 @@ function App() {
               tabIndex={0}
               aria-label="Dashboard controls"
             >
-              <div className="dashboard-banner">
+              <div className="dashboard-banner" data-running={status.active || undefined}>
                 {resolvedTheme && (
                   <picture aria-hidden="true">
                     <source media="(max-width: 1440px) and (max-height: 798px) and (max-resolution: 1dppx)"
@@ -969,6 +983,10 @@ function App() {
                         name={displayName ?? ""}
                         onSave={saveDisplayName}
                       />
+                      <label className="checkbox-label">
+                        <Checkbox checked={sidebarDancer} disabled={busy} onCheckedChange={changeSidebarDancer} />
+                        Show sidebar dancer
+                      </label>
                     </section>
                     <section className="box settings-card">
                       <h2 id="appearance-theme-label">Theme</h2>

@@ -397,6 +397,83 @@ main > header {
 .dashboard-controls .dashboard-device-picker {
   padding-block: 6px;
 }
+@media (forced-colors: none) {
+  [data-palette="christmas"] .dashboard-banner picture {
+    overflow: clip;
+  }
+  [data-palette="christmas"] .dashboard-banner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 76% 18%;
+  }
+  [data-palette="christmas"] .dashboard-banner picture::before {
+    content: "";
+    position: absolute;
+    inset: -144px 0 0 -18px;
+    z-index: 1;
+    background-image:
+      radial-gradient(circle at 17px 27px, #fff9 .9px, transparent 1.7px),
+      radial-gradient(circle at 108px 119px, #dceffa80 .6px, transparent 1.3px),
+      radial-gradient(circle at 193px 65px, #fff6 1.4px, transparent 2.4px),
+      radial-gradient(circle at 307px 91px, #dceffa99 .8px, transparent 1.6px);
+    background-size: 361px 144px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-palette="christmas"] .dashboard-banner:not([data-running]) picture::before {
+      animation: christmas-snowfall 7s linear infinite;
+    }
+  }
+  [data-palette="christmas"] .dashboard-controls {
+    padding-top: 15px;
+    row-gap: 30px;
+  }
+  [data-palette="christmas"] :is(.history-filters, .custom-playstyle .fields) > label {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 25px;
+  }
+  [data-palette="christmas"] :is(.dashboard-controls, .custom-playstyle, .history-filters) :is(.start-session, [data-slot="select-trigger"])::before {
+    content: "";
+    pointer-events: none;
+    inset: auto;
+    bottom: calc(100% - 6px);
+    left: var(--drift-left, auto);
+    right: var(--drift-right, 0);
+    width: var(--drift-width, 88%);
+    height: var(--drift-height, 25px);
+    box-shadow: none;
+    border-radius: 0;
+    background: url("./snowdrifts.svg") center var(--drift-row, 50%) / 100% 300% no-repeat;
+  }
+  [data-palette="christmas"] :is(.start-session, .custom-playstyle label:nth-child(3)) {
+    --drift-row: 0%;
+    --drift-left: 0;
+    --drift-width: 98%;
+    --drift-height: 29px;
+  }
+  [data-palette="christmas"] :is(.dashboard-device-picker, .history-filters label:nth-child(2), .custom-playstyle label:nth-child(odd):not(:nth-child(3))) {
+    --drift-row: 100%;
+    --drift-left: 0;
+    --drift-width: 84%;
+  }
+  [data-palette="christmas"] .custom-playstyle label:nth-child(4) {
+    --drift-row: 0%;
+    --drift-width: 78%;
+    --drift-height: 23px;
+  }
+  [data-palette="christmas"] .custom-playstyle label:last-child [data-slot="select-trigger"] {
+    --drift-left: auto;
+    --drift-width: 92%;
+    --drift-height: 27px;
+  }
+}
+@keyframes christmas-snowfall {
+  from { transform: translateX(18px); }
+  50% { transform: translate(0, 72px); }
+  to { transform: translate(18px, 144px); }
+}
 #selected-android-device {
   min-width: 0;
   margin-inline-end: auto;
@@ -427,11 +504,23 @@ main > header {
 .dashboard-feedback {
   display: flex;
   align-items: center;
+  align-content: safe center;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 4px 16px;
+  margin-top: 10px;
+  block-size: 40px;
+  overflow-y: auto;
+  padding: 3px;
+  margin-inline: -3px;
 }
-.dashboard-feedback:not(:empty) {
-  margin-top: 16px;
+@container (max-width: 30rem) {
+  .dashboard-feedback {
+    block-size: 64px;
+  }
+}
+.dashboard-feedback #session-state-detail {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .dashboard .dashboard-feedback p {
   margin: 0;
@@ -574,6 +663,31 @@ main > header {
     #000 calc(100% - var(--overflow-end, 0px)),
     transparent
   );
+}
+.queue-scrollbar:not([hidden]) {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat;
+  cursor: pointer;
+}
+.queue-scrollbar::-webkit-slider-thumb {
+  appearance: none;
+  width: max(24px, var(--thumb-width));
+  height: 14px;
+  border-block: 5px solid transparent;
+  border-radius: 9px;
+  background: var(--muted-foreground) padding-box;
+  cursor: grab;
+}
+.queue-scrollbar:active::-webkit-slider-thumb {
+  background-color: var(--foreground);
+  cursor: grabbing;
+}
+.queue-scrollbar:not([hidden]) + .queue-strip {
+  margin-top: 0;
 }
 .queue-strip {
   --overflow-direction: to right;
@@ -919,8 +1033,21 @@ input::-webkit-outer-spin-button,
 input::-webkit-search-cancel-button {
   appearance: none;
 }
+.sidebar-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  pointer-events: none;
+}
+.sidebar-art img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: 90%;
+  max-height: 100%;
+  object-fit: contain;
+}
 .sidebar-settings {
-  margin-top: auto;
   padding: 8px;
   border-top: 1px solid var(--sidebar-border);
 }

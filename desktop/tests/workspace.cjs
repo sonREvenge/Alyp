@@ -1245,8 +1245,9 @@ test(
         await page.locator('[data-theme="system"] .theme-sample').count(),
         2,
       );
-      assert.equal(await page.locator(".theme-choice").count(), 8);
-      for (const label of ["Light", "Dark", "Ember", "Ocean", "Forest", "Plum", "Amber"]) {
+      const paletteLabels = Object.values(require("../themes.cjs").palettes).map(palette => palette.label);
+      assert.equal(await page.locator(".theme-choice").count(), paletteLabels.length + 1);
+      for (const label of paletteLabels) {
         const sample = page.locator(`[data-theme="${label.toLowerCase()}"] .theme-sample-workspace`);
         assert.deepEqual(
           await sample.evaluate(async (element) => {
@@ -1276,7 +1277,7 @@ test(
       assert.equal((await page.evaluate(() => window.alyp.request("init"))).theme, "system");
       await page.emulateMedia({ colorScheme: null });
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      for (const label of ["Light", "Dark", "Ember", "Ocean", "Forest", "Plum", "Amber"]) {
+      for (const label of paletteLabels) {
         await themeChoice(label).click();
         await page
           .locator(`html[data-palette="${label.toLowerCase()}"]`)

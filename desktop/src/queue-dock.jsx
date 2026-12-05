@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp,
   Check,
@@ -51,7 +51,14 @@ export function QueueDock({
   busy,
   issue,
 }) {
-  const [strip, edges] = useScrollEdges(rows.length, true);
+  const scrollbar = useRef(null);
+  const syncScrollbar = useCallback((offset, width, total) => {
+    const bar = scrollbar.current;
+    if (!bar || total <= width) return;
+    bar.value = String(100 * offset / (total - width));
+    bar.style.setProperty("--thumb-width", `${100 * width / total}%`);
+  }, []);
+  const [strip, edges] = useScrollEdges(rows.length, true, syncScrollbar);
   const dragged = useRef(null);
   const animation = useRef(null);
   const nextFocus = useRef(null);
@@ -283,6 +290,24 @@ export function QueueDock({
           )}
         </div>
       </div>
+      <input
+        ref={scrollbar}
+        className="queue-scrollbar"
+        type="range"
+        min="0"
+        max="100"
+        step="any"
+        defaultValue="0"
+        aria-label="Scroll brawler queue"
+        hidden={!edges.start && !edges.end}
+        onInput={(event) => {
+          const viewport = strip.current;
+          if (viewport) viewport.scrollTo({
+            left: event.currentTarget.valueAsNumber / 100 * (viewport.scrollWidth - viewport.clientWidth),
+            behavior: "instant",
+          });
+        }}
+      />
       {!!rows.length && (
         <ol
           className="queue-strip overflow-fade"

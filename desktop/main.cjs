@@ -169,7 +169,7 @@ async function dispatch(cmd, data) {
   switch (cmd) {
     case "init": {
       const saved = await workspace.read(
-        "profile", "name", "displayName", "theme", "device", "deviceAddress", "pushKey", "pushRoster",
+        "profile", "name", "displayName", "theme", "sidebarDancer", "device", "deviceAddress", "pushKey", "pushRoster",
       ).catch((error) => {
         throw workspaceFailure(error);
       });
@@ -185,6 +185,7 @@ async function dispatch(cmd, data) {
         displayName: saved.displayName ?? "",
         calibration: await calibration(option("--image")),
         theme: saved.theme ?? "dark",
+        sidebarDancer: saved.sidebarDancer !== "0",
         minimized: win.isMinimized(),
         device: saved.device ?? "",
         deviceAddress: saved.deviceAddress ?? "",
@@ -204,6 +205,11 @@ async function dispatch(cmd, data) {
       }
       return displayName;
     }
+    case "setSidebarDancer":
+      if (typeof data.enabled !== "boolean") throw Error("Invalid sidebar preference");
+      workspace.stage({ sidebarDancer: data.enabled ? "1" : "0" });
+      await workspace.flush();
+      return data.enabled;
     case "theme": {
       if (
         !themeOptions.includes(data.preference) ||
