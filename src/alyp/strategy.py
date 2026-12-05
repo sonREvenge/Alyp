@@ -56,13 +56,13 @@ def visible(start, end, terrain):
     return line_clear(terrain, cell(start, terrain), cell(end, terrain), SHOT_BLOCKERS)
 
 
-def nearby_gas(frame, player):
+def nearby_gas(frame, player, radius_in_pixels=212):
     height, width = frame.shape[:2]
     scale = min(width / 1920, height / 1080)
     x1, _, x2, y2 = player.box
     px = round((x1 + x2) * width / 2)
     py = max(0, round(y2 * height - 53 * scale))
-    radius = max(1, round(212 * scale))
+    radius = max(1, round(radius_in_pixels * scale))
     left, top = max(0, px - radius), max(0, py - radius)
     region = frame[top : py + radius, left : px + radius]
     direction = gas_direction(region, px - left, py - top, 7000 / (2 * 212**2))
@@ -90,6 +90,7 @@ class Strategy:
         self.report_path = self.report_shape = self.report = None
         self.escape_geometry = None
         self.escape_candidates = ()
+        self.escape_key = self.escape_path = None
         self.possession_at = None
 
     def movement(self, direction, now):
@@ -136,6 +137,22 @@ class Strategy:
             self.route_path = _navigation.movement_path(self.grid, origin, destination, alternatives, opposite)
             self.route_key = key
         return self.route_path
+
+    def escape_route(self, origin, player, danger, ratio, others, *, gas):
+        costs = self.grid
+        heading = unit((player[0] - danger[0]) * ratio, player[1] - danger[1])
+        geometry = origin, costs.shape, heading
+        if geometry != self.escape_geometry:
+            self.escape_candidates = tuple(escape_goals(*geometry))
+            self.escape_geometry = geometry
+        enemy = cell(danger, costs)
+        key = origin, enemy, self.escape_candidates, others, gas
+        if key != self.escape_key:
+            self.escape_path = escape_path(costs, origin, enemy, self.escape_candidates, others)
+            if gas and others and len(self.escape_path) == 1:
+                self.escape_path = escape_path(costs, origin, enemy, self.escape_candidates)
+            self.escape_key = key
+        return self.escape_path
 
     def decide(
         self,
@@ -188,6 +205,7 @@ class Strategy:
             if self.grid is None or _navigation.grids_differ(grid, self.grid):
                 self.grid = grid
                 self.route_key = self.route_path = None
+                self.escape_key = self.escape_path = None
                 self.support_key = self.support_path = None
             self.mask, self.grid_ratio = terrain, ratio
             self.support_geometry = None
@@ -243,6 +261,8 @@ class Strategy:
             return foe.point, "Closing distance"
 
         explore = (0.35 if int(now / 5) % 2 else 0.65, 0.24)
+        if showdown_frame is not None and hypot((px - 0.5) * ratio, py - 0.5) > 0.10:
+            explore = (0.5, 0.5)
         if retreat:
             danger = objects[threats[0]].point
             if holding_ball:
@@ -313,26 +333,11 @@ class Strategy:
             reason = "Getting unstuck"
             if now - self.still_since > 3.3:
                 self.still_since = now
-        if gas is not None or (retreat and not holding_ball):
-            if gas is not None:
-                danger = gas
-                reason = "Avoiding Showdown gas"
-            heading = unit((px - danger[0]) * ratio, py - danger[1])
-            enemy = cell(danger, costs)
-            other_threats = threats if gas is not None else threats[1:]
-            others = tuple(cell(objects[index].point, costs) for index in other_threats)
-            geometry = origin, costs.shape, heading
-            if geometry != self.escape_geometry:
-                self.escape_candidates = tuple(escape_goals(*geometry))
-                self.escape_geometry = geometry
-            goals = self.escape_candidates
-            key = (reason, origin, enemy, goals, others)
-            if self.route_key != key:
-                self.route_path = escape_path(costs, origin, enemy, goals, others)
-                if gas is not None and others and len(self.route_path) == 1:
-                    self.route_path = escape_path(costs, origin, enemy, goals)
-                self.route_key = key
-            path = self.route_path
+        if gas is not None:
+            path = ()
+        elif retreat and not holding_ball:
+            others = tuple(cell(objects[index].point, costs) for index in threats[1:])
+            path = self.escape_route(origin, player.point, danger, ratio, others, gas=False)
         elif objective and dest == objective.point:
             path = objective_path
         elif dest is None:
@@ -348,6 +353,24 @@ class Strategy:
                 if other_side != origin and costs[other_side[1], other_side[0]] == 1:
                     opposite = other_side
             path = self.movement_route(origin, destination, alternatives, opposite)
+        if showdown_frame is not None and (gas is not None or len(path) >= 2):
+            cloud = nearby_gas(showdown_frame[::2, ::2], player, 424)
+            if cloud is not None and gas is not None:
+                dx = gas[0] - px + 0.5 * (cloud[0] - px)
+                dy = gas[1] - py + 0.5 * (cloud[1] - py)
+                distance_to_gas = hypot((gas[0] - px) * ratio, gas[1] - py)
+                length = hypot(dx * ratio, dy)
+                if length > distance_to_gas / 2:
+                    gas = px + dx * distance_to_gas / length, py + dy * distance_to_gas / length
+            elif cloud is not None:
+                dx, dy = (cloud[0] - px) * ratio, cloud[1] - py
+                sx, sy = path[1][0] - origin[0], path[1][1] - origin[1]
+                if dx * sx + dy * sy > 0.5 * hypot(dx, dy) * hypot(sx, sy):
+                    gas = cloud
+        if gas is not None:
+            others = tuple(cell(objects[index].point, costs) for index in threats)
+            path = self.escape_route(origin, player.point, gas, ratio, others, gas=True)
+            reason = "Avoiding Showdown gas"
         shape = costs.shape
         if path is not self.report_path or shape != self.report_shape:
             self.report = _navigation.movement_report(path, shape)
