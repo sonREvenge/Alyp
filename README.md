@@ -14,6 +14,12 @@ Download the [Windows ZIP](https://github.com/sonREvenge/Alyp/releases/latest/do
 
 ## Usage
 
+## Run on macOS
+
+Choose the macOS ZIP for your processor (`arm64` for Apple Silicon, `x86_64` for Intel). Extract it, move **Alyp.app** to Applications and open it. Connect an Android phone with USB debugging enabled or start an Android emulator with ADB enabled. Accept the debugging prompt on the Android device, then select it in Alyp.
+
+The app includes ADB, the engine and the vision models. Development builds are signed locally and have no Apple notarization.
+
 The Windows x64 build includes CUDA, DirectML and CPU inference. Leave **Inference device** on **Automatic**. On NVIDIA, Alyp tries CUDA when the driver and CUDA 12 / cuDNN 9 libraries are available. Otherwise it uses DirectML on a compatible NVIDIA, AMD or Intel GPU, with CPU fallback. **Debug** shows the active engine during a session.
 
 - **Push all to** builds a queue from your player tag, API key and trophy target. Brawlers already at the target are skipped. Open the same account in the game.

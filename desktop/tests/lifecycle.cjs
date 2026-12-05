@@ -103,7 +103,10 @@ test("workspace motion responds to hover, keyboard and reduced motion", async (t
   await gameMode.press("Enter");
   const menu = page.locator('[data-slot="select-popup"]');
   await menu.waitFor();
-  assert.ok(await menu.evaluate((popup) => parseFloat(getComputedStyle(popup).transitionDuration) > 0));
+  await page.waitForFunction(() => {
+    const popup = document.querySelector('[data-slot="select-popup"]');
+    return popup && parseFloat(getComputedStyle(popup).transitionDuration) > 0;
+  });
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   assert.ok(await gameMode.evaluate((button) => button === document.activeElement));

@@ -547,7 +547,7 @@ app.whenReady().then(() => {
     { name: "Downloads", path: app.getPath("downloads") },
   ]);
   win = new BrowserWindow({
-    icon: path.join(__dirname, "icon.ico"),
+    icon: process.platform === "darwin" ? undefined : path.join(__dirname, "icon.ico"),
     width: 1180,
     height: 780,
     minWidth: 780,
@@ -555,8 +555,8 @@ app.whenReady().then(() => {
     title: "Alyp",
     backgroundColor: "#000000",
     show: false,
-    titleBarStyle: "hidden",
-    titleBarOverlay: windowChrome(),
+    titleBarStyle: process.platform === "darwin" ? "default" : "hidden",
+    titleBarOverlay: process.platform === "darwin" ? false : windowChrome(),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       sandbox: true,
@@ -564,7 +564,7 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
-  win.removeMenu();
+  if (process.platform !== "darwin") win.removeMenu();
   win.on("minimize", () => win.webContents.send("alyp:minimized", true));
   win.on("restore", () => win.webContents.send("alyp:minimized", false));
   win.webContents.on("render-process-gone", () => {

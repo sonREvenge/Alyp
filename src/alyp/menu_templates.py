@@ -35,7 +35,7 @@ class MenuTemplates:
         _, score, _, point = cv2.minMaxLoc(cv2.matchTemplate(region, template, cv2.TM_CCOEFF_NORMED))
         return score, point
 
-    def popup_center(self, frame, file):
+    def popup_center(self, frame, file, region, left, top):
         h, w = frame.shape[:2]
         if self.popup is None:
             image = read_image(self.folder / file)
@@ -44,7 +44,12 @@ class MenuTemplates:
             if scaled is None:
                 return None
             self.popup = cv2.cvtColor(scaled, cv2.COLOR_BGR2GRAY)
-        score, (x, y) = self.best_match(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.popup)
+        score, (x, y) = self.best_match(cv2.cvtColor(region, cv2.COLOR_BGR2GRAY), self.popup)
+        if score >= 0.8:
+            x += left
+            y += top
+        else:
+            score, (x, y) = self.best_match(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.popup)
         if score >= 0.8:
             height, width = self.popup.shape
             return (x + width // 2) / w, (y + height // 2) / h
@@ -73,6 +78,6 @@ class MenuTemplates:
                 continue
             point = (tap[0] / 1920, tap[1] / 1080) if tap else None
             if group == "overlay":
-                point = self.popup_center(frame, file)
+                point = self.popup_center(frame, file, region, left, top)
             return MenuMatch(group, label, point)
         return None
