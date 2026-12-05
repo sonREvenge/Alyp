@@ -33,9 +33,14 @@ curl --fail --location --retry 3 https://dl.google.com/android/repository/platfo
 echo "df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6  $stage/platform-tools.zip" | shasum -a 256 -c -
 unzip -q "$stage/platform-tools.zip" 'platform-tools/adb' 'platform-tools/NOTICE.txt' 'platform-tools/lib64/*' -d "$engine"
 codesign --force --deep --sign - "$app"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/Alyp.zip"
+ditto -x -k "$stage/Alyp.zip" "$stage/extracted"
+app="$stage/extracted/Alyp.app"
+engine="$app/Contents/Resources/engine"
 codesign --verify --deep --strict "$app"
+version=$(node -p "require('./desktop/package.json').version")
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$version" ]]
 "$engine/platform-tools/adb" version
 "$engine/alyp-engine" doctor
 ALYP_TEST_EXE="$app/Contents/MacOS/Alyp" npm test --prefix desktop
-ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/Alyp.zip"
 mv "$stage/Alyp.zip" "dist/Alyp-macos-$arch.zip"

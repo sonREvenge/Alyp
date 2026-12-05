@@ -14,9 +14,9 @@ Download the [Windows ZIP](https://github.com/sonREvenge/Alyp/releases/latest/do
 
 ## Run on macOS
 
-Choose the macOS ZIP for your processor (`arm64` for Apple Silicon, `x86_64` for Intel). Extract it, move **Alyp.app** to Applications and open it. Connect an Android phone with USB debugging enabled or start an Android emulator with ADB enabled. Accept the debugging prompt on the Android device, then select it in Alyp.
+Download the ZIP for [Apple Silicon](https://github.com/sonREvenge/Alyp/releases/latest/download/Alyp-macos-arm64.zip) or [Intel](https://github.com/sonREvenge/Alyp/releases/latest/download/Alyp-macos-x86_64.zip). Extract it, move **Alyp.app** to Applications and open it. Connect an Android phone with USB debugging enabled or start an Android emulator with ADB enabled. Accept the debugging prompt on the Android device, then select it in Alyp.
 
-The app includes ADB, the engine and the vision models. Development builds are signed locally and have no Apple notarization.
+The app includes ADB, the engine and the vision models. The macOS downloads have an ad hoc signature and are not notarized by Apple. Gatekeeper may prompt on first launch.
 
 ## Usage
 
