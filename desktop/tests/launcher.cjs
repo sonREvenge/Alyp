@@ -196,8 +196,14 @@ test(
     const cache = path.join(home, "Library/Caches/Alyp/CoreML");
     const cold = await run("doctor");
     assert.equal(cold.provider, "CoreMLExecutionProvider");
-    const models = (await readdir(cache, { recursive: true })).filter((name) => name.endsWith(".mlmodel"));
-    assert.ok(models.length > 0, "Core ML did not cache a converted model");
+    const files = await readdir(cache, { recursive: true, withFileTypes: true });
+    const models = [];
+    for (const file of files) {
+      if (!file.isFile()) continue;
+      const name = path.relative(cache, path.join(file.parentPath, file.name));
+      if ((await stat(path.join(cache, name))).size >= 65536) models.push(name);
+    }
+    assert.ok(models.length > 0, `Missing cached model weights: ${files.map((file) => file.name).join(", ")}`);
     const modified = () => Promise.all(models.map(async (name) => (await stat(path.join(cache, name))).mtimeMs));
     const firstWrite = await modified();
     const warm = await run("doctor");
