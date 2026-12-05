@@ -142,7 +142,7 @@ bool ball_possession_glow(const Image& image) {
     return band(0.74, 0.98, 0.24, 0.72) && band(0.08, 0.32, 0.22, 0.44);
 }
 
-std::optional<Point> gas_direction(const Image& image, Coord px, Coord py) {
+std::optional<Point> gas_direction(const Image& image, Coord px, Coord py, double min_density) {
     const auto frame = pixels(image);
     constexpr HsvRange gas{30, 57, 90, 114, 221, 235};
     constexpr int min_gas_green = 219;
@@ -162,14 +162,16 @@ std::optional<Point> gas_direction(const Image& image, Coord px, Coord py) {
         if (y < py) top += in_row;
         total += in_row;
     }
-    if (total == 0 || total < frame.width * frame.height * 0.12) return std::nullopt;
-    const auto difference = [total](Coord before, Coord split, Coord length, Coord cross) {
+    if (!total) return std::nullopt;
+    const auto difference = [total, min_density](Coord before, Coord split, Coord length, Coord cross) {
         if (split <= 0 || split >= length) return 0.0;
-        return double(total - before) / ((length - split) * cross) - double(before) / (split * cross);
+        const double a = double(before) / (split * cross);
+        const double b = double(total - before) / ((length - split) * cross);
+        return (b > min_density ? b : 0.0) - (a > min_density ? a : 0.0);
     };
     const double dx = difference(left, px, frame.width, frame.height);
     const double dy = difference(top, py, frame.height, frame.width);
-    if (std::hypot(dx, dy) < 0.12) return std::nullopt;
+    if (dx == 0 && dy == 0) return std::nullopt;
     return Point{dx, dy};
 }
 

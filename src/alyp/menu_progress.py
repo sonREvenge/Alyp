@@ -160,6 +160,11 @@ class MenuProgress:
     def showdown(self):
         return self.game_mode in SHOWDOWN_MODES or (self.game_mode == "auto" and self.showdown_hud)
 
+    def showdown_in_battle(self, labels):
+        if self.game_mode == "auto" and {"player", "power_cube"} <= labels and "ball" not in labels:
+            self.showdown_hud = True
+        return self.showdown
+
     def read_words(self, frame):
         started = time.perf_counter()
         words = self.reader.read(frame)

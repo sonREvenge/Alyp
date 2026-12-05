@@ -58,15 +58,19 @@ def visible(start, end, terrain):
 
 def nearby_gas(frame, player):
     height, width = frame.shape[:2]
-    px, py = round(player[0] * width), round(player[1] * height)
-    radius = max(1, round(height * 0.18))
+    scale = min(width / 1920, height / 1080)
+    x1, _, x2, y2 = player.box
+    px = round((x1 + x2) * width / 2)
+    py = max(0, round(y2 * height - 53 * scale))
+    radius = max(1, round(212 * scale))
     left, top = max(0, px - radius), max(0, py - radius)
     region = frame[top : py + radius, left : px + radius]
-    direction = gas_direction(region, px - left, py - top)
+    direction = gas_direction(region, px - left, py - top, 7000 / (2 * 212**2))
     if direction is None:
         return None
     dx, dy = direction
-    return (px + radius * dx) / width, (py + radius * dy) / height
+    length = hypot(dx, dy)
+    return player.point[0] + radius * dx / (length * width), player.point[1] + radius * dy / (length * height)
 
 
 class Strategy:
@@ -215,7 +219,7 @@ class Strategy:
         objective = objective_path = None
         contact = None
         support_path = []
-        gas = nearby_gas(showdown_frame, player.point) if showdown_frame is not None else None
+        gas = nearby_gas(showdown_frame, player) if showdown_frame is not None else None
         if not (holding_ball or retreat) and gas is None:
             balls = [obj for obj in objects if obj.label == "ball"]
             if len(balls) == 1:

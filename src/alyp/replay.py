@@ -176,7 +176,7 @@ def replay(args):
                 entry.projectile_speed,
                 entry.lob,
                 entry.retreat_range,
-                showdown_frame=frame if menus.showdown else None,
+                showdown_frame=frame if in_battle and menus.showdown_in_battle(labels) else None,
                 brawl_ball_frame=frame if menus.game_mode == BRAWL_BALL else None,
                 captured_at=captured_at,
                 custom_priorities=settings.custom_priorities,
