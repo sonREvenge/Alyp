@@ -12,13 +12,13 @@ Download the [Windows ZIP](https://github.com/sonREvenge/Alyp/releases/latest/do
 2. In **Brawlers**, add a brawler and set a target. To bring Colt to 1,000 trophies, set **Trophies** to `1000` and leave **Matches** and **Wins** at `0`. Use matches or wins for Friendly Battle.
 3. In **Dashboard**, select your device and click **Start**. **Automatic** reads the game mode from the lobby. A manual selection sets combat behavior for the whole queue. Profile edits apply the next time you start.
 
-## Usage
-
 ## Run on macOS
 
 Choose the macOS ZIP for your processor (`arm64` for Apple Silicon, `x86_64` for Intel). Extract it, move **Alyp.app** to Applications and open it. Connect an Android phone with USB debugging enabled or start an Android emulator with ADB enabled. Accept the debugging prompt on the Android device, then select it in Alyp.
 
 The app includes ADB, the engine and the vision models. Development builds are signed locally and have no Apple notarization.
+
+## Usage
 
 The Windows x64 build includes CUDA, DirectML and CPU inference. Leave **Inference device** on **Automatic**. On NVIDIA, Alyp tries CUDA when the driver and CUDA 12 / cuDNN 9 libraries are available. Otherwise it uses DirectML on a compatible NVIDIA, AMD or Intel GPU, with CPU fallback. **Debug** shows the active engine during a session.
 
@@ -42,6 +42,8 @@ alyp desktop
 Run the desktop tests with `npm test --prefix desktop`.
 
 To build the Windows ZIP, use Python 3.12 x64, Node.js 24, CMake and the Visual Studio C++ tools. Run `.\tools\package.ps1`. The output is `dist/Alyp-windows-x64.zip`.
+
+On a Mac with Xcode Command Line Tools, CMake, Node.js 24 and Python 3.12, run `bash tools/package-macos.sh`. The ZIP in `dist/` targets the processor of the Mac running the build.
 
 ## Credits
 
