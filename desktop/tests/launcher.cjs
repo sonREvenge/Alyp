@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { execFile, spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { createServer } = require("node:net");
-const { mkdtemp, copyFile, mkdir, rm, writeFile } = require("node:fs/promises");
+const { mkdtemp, copyFile, mkdir, readdir, rm, stat, writeFile } = require("node:fs/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 const { promisify } = require("node:util");
 const os = require("node:os");
@@ -175,6 +175,45 @@ test(
     const decoded = await invoke("replay", [video]);
     assert.equal(decoded.frame, 0);
     assert.equal(decoded.provider, "CPUExecutionProvider");
+  },
+);
+
+test(
+  "packaged Core ML reuses converted models across launches",
+  { skip: process.platform !== "darwin" || !process.env.ALYP_TEST_EXE, timeout: 240000 },
+  async (t) => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "Alyp CoreML "));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const engine = path.resolve(path.dirname(process.env.ALYP_TEST_EXE), "../Resources/engine/alyp-engine");
+    const config = path.join(home, "profile.toml");
+    await writeFile(config, 'provider = "coreml"\nthreads = 1\n');
+    const run = async (...args) => {
+      const { stdout } = await promisify(execFile)(engine, [...args, "--config", config], {
+        cwd: home, env: { ...process.env, HOME: home }, timeout: 75000,
+      });
+      return JSON.parse(stdout);
+    };
+    const cache = path.join(home, "Library/Caches/Alyp/CoreML");
+    const cold = await run("doctor");
+    assert.equal(cold.provider, "CoreMLExecutionProvider");
+    const models = (await readdir(cache, { recursive: true })).filter((name) => name.endsWith(".mlmodel"));
+    assert.ok(models.length > 0, "Core ML did not cache a converted model");
+    const modified = () => Promise.all(models.map(async (name) => (await stat(path.join(cache, name))).mtimeMs));
+    const firstWrite = await modified();
+    const warm = await run("doctor");
+    assert.equal(warm.provider, cold.provider);
+    assert.deepEqual(warm.terrain, cold.terrain);
+    assert.deepEqual(await modified(), firstWrite);
+    t.diagnostic(`Model load, cold ${cold.model_load_ms} ms, cached ${warm.model_load_ms} ms`);
+    const image = path.resolve(__dirname, "fixtures/training-controls.png");
+    const cached = await run("replay", image);
+    assert.ok(cached.objects.some(({ label }) => label === "player"));
+    await rm(cache, { recursive: true });
+    await writeFile(cache, "");
+    const uncached = await run("replay", image);
+    assert.equal(uncached.provider, cold.provider);
+    assert.deepEqual(uncached.objects, cached.objects);
+    assert.deepEqual(uncached.decision, cached.decision);
   },
 );
 

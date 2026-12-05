@@ -94,6 +94,27 @@ def terrain_interface(session, masked):
     ) == ("tensor(float)", output_shape)
 
 
+def cached_coreml_session(model_path, options):
+    import fcntl
+    import hashlib
+    import platform
+
+    try:
+        with model_path.open("rb") as model:
+            digest = hashlib.file_digest(model, "sha256").hexdigest()
+        runtime = f"{ort.__version__}-{platform.machine()}-{platform.mac_ver()[0]}"
+        folder = Path.home() / "Library/Caches/Alyp/CoreML" / runtime / digest
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "compile.lock").open("a+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            provider = "CoreMLExecutionProvider"
+            providers = [(provider, {"ModelCacheDirectory": str(folder)})]
+            session = ort.InferenceSession(str(model_path), options, providers=providers)
+            return session if provider in session.get_providers() else None
+    except (OSError, RuntimeError, ort_errors.InvalidArgument, *PROVIDER_ERRORS):
+        return None
+
+
 class Vision:
     def __init__(
         self, provider="auto", folder=None, threads=4, *, low_memory_cpu=False, defer_battle=False
@@ -187,6 +208,8 @@ class Vision:
                     ort_errors.RuntimeException,
                 ):
                     session = None
+        if provider == "CoreMLExecutionProvider" and self.folder == asset_folder() / "models":
+            session = cached_coreml_session(model_path, options)
         if session is None:
             session = ort.InferenceSession(str(model_path), options, providers=[provider])
         if name == "terrain":
