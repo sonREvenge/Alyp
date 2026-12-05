@@ -4,6 +4,8 @@ const path = require("node:path");
 const readline = require("node:readline");
 
 function command(args) {
+  if (!process.defaultApp && process.platform === "darwin")
+    return [path.join(process.resourcesPath, "engine", "alyp-engine"), args];
   const exe = path.join(
     path.dirname(process.execPath),
     "alyp-engine" + (process.platform === "win32" ? ".exe" : ""),

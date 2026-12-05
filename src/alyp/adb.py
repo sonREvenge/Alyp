@@ -151,7 +151,7 @@ def adb_path():
     override = os.getenv("ALYP_ADB")
     if override and Path(override).is_file():
         return override
-    if os.name == "nt" and getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False):
         bundled = Path(sys.executable).parent / "platform-tools" / filename
         if bundled.is_file():
             return str(bundled)

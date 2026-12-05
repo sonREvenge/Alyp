@@ -6,7 +6,9 @@ from pathlib import Path
 
 def desktop(config=None, image=None, output=None):
     if getattr(sys, "frozen", False):
-        args = [str(Path(sys.executable).with_name("Alyp.exe"))]
+        engine = Path(sys.executable)
+        program = engine.parents[2] / "MacOS/Alyp" if sys.platform == "darwin" else engine.with_name("Alyp.exe")
+        args = [str(program)]
     else:
         roots = (Path(__file__).resolve().parents[2], Path.cwd())
         project = next((p / "desktop" for p in roots if (p / "desktop/main.cjs").is_file()), None)

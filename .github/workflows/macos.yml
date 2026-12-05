@@ -1,0 +1,31 @@
+name: Package macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [macos-desktop]
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash tools/package-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Alyp-macos-${{ matrix.arch }}
+          path: dist/Alyp-macos-*.zip
+          if-no-files-found: error
+          compression-level: 0
