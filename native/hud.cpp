@@ -144,18 +144,23 @@ bool ball_possession_glow(const Image& image) {
 
 std::optional<Point> gas_direction(const Image& image, Coord px, Coord py) {
     const auto frame = pixels(image);
-    const HsvRange gas{30, 57, 90, 114, 221, 235};
+    constexpr HsvRange gas{30, 57, 90, 114, 221, 235};
+    constexpr int min_gas_green = 219;
     Coord left = 0, top = 0, total = 0;
     py::gil_scoped_release unlocked;
     for (Coord y = 0; y < frame.height; ++y) {
         const auto* row = frame.data + y * frame.row_stride;
+        Coord in_row = 0;
         for (Coord x = 0; x < frame.width; ++x) {
             const auto* p = row + x * frame.pixel_stride;
-            if (!gas.matches(p[0], p[frame.channel_stride], p[2 * frame.channel_stride])) continue;
+            const int green = p[frame.channel_stride];
+            if (green < min_gas_green || green > gas.value_max) continue;
+            if (!gas.matches(p[0], green, p[2 * frame.channel_stride])) continue;
             left += x < px;
-            top += y < py;
-            ++total;
+            ++in_row;
         }
+        if (y < py) top += in_row;
+        total += in_row;
     }
     if (total == 0 || total < frame.width * frame.height * 0.12) return std::nullopt;
     const auto difference = [total](Coord before, Coord split, Coord length, Coord cross) {

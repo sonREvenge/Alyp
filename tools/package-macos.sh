@@ -36,6 +36,6 @@ codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 "$engine/platform-tools/adb" version
 "$engine/alyp-engine" doctor
-ALYP_TEST_EXE="$app/Contents/MacOS/Alyp" node --test desktop/tests/history.cjs
+ALYP_TEST_EXE="$app/Contents/MacOS/Alyp" npm test --prefix desktop
 ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/Alyp.zip"
 mv "$stage/Alyp.zip" "dist/Alyp-macos-$arch.zip"
