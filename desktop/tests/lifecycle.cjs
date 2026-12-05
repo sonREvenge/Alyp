@@ -1,5 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const { copyFile, link, mkdir, mkdtemp, readdir, rename, writeFile, rm } = require("node:fs/promises");
 const { DatabaseSync } = require("node:sqlite");
 const { once } = require("node:events");
@@ -1130,7 +1132,7 @@ test("switching accounts offline restores each saved roster after restart", asyn
 
 test(
   "portable data switches on restart and moves with the installation",
-  { skip: process.platform !== "win32" || !process.env.ALYP_TEST_EXE, timeout: 60000 },
+  { skip: !process.env.ALYP_TEST_EXE || !["win32", "darwin"].includes(process.platform), timeout: 60000 },
   async (t) => {
     const context = await fixture(t);
     const installation = path.join(context.folder, "Portable Alyp");
@@ -1153,8 +1155,15 @@ test(
         }
       }
     }
-    await install(source, installation);
-    let portableExe = path.join(installation, "Alyp.exe");
+    const mac = process.platform === "darwin";
+    if (mac) {
+      await mkdir(installation);
+      await promisify(execFile)("/usr/bin/ditto", [path.resolve(source, "../.."), path.join(installation, "Alyp.app")]);
+    } else {
+      await install(source, installation);
+    }
+    const executable = mac ? "Alyp.app/Contents/MacOS/Alyp" : "Alyp.exe";
+    let portableExe = path.join(installation, executable);
     const portable = path.join(installation, "Alyp-data");
     const user = path.join(context.folder, "Alyp");
     async function seed(workspace, history, name, brawler, tag) {
@@ -1194,7 +1203,7 @@ test(
 
     const relocated = path.join(context.folder, "Moved Alyp");
     await rename(installation, relocated);
-    portableExe = path.join(relocated, "Alyp.exe");
+    portableExe = path.join(relocated, executable);
     ({ app, page } = await context.launch({ portableExe, portableStorage: true }));
     await page.getByRole("heading", { name: /, Portable player$/ }).waitFor();
     const profile = await page.evaluate(() => window.alyp.request("init"));

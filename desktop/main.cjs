@@ -16,7 +16,10 @@ const { palettes, themeOptions } = require("./themes.cjs");
 const { playerTag, validGoal, validTag, rosterKey } = require("./roster.cjs");
 
 const args = process.argv.slice(process.defaultApp ? 2 : 1);
-const portableRoot = path.join(path.dirname(process.execPath), "Alyp-data");
+const installation = process.platform === "darwin"
+  ? path.resolve(path.dirname(process.execPath), "../../..")
+  : path.dirname(process.execPath);
+const portableRoot = path.join(installation, "Alyp-data");
 const portable = app.isPackaged && statSync(portableRoot, { throwIfNoEntry: false })?.isDirectory();
 const customUserData = app.commandLine.getSwitchValue("user-data-dir");
 if (customUserData) app.setPath("userData", customUserData);

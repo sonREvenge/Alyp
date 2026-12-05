@@ -25,7 +25,7 @@ The Windows x64 build includes CUDA, DirectML and CPU inference. Leave **Inferen
 - **Push all to** builds a queue from your player tag, API key and trophy target. Brawlers already at the target are skipped. Open the same account in the game.
 - **History** shows match results and trophy changes. **Logs** shows session events. **Debug** shows the bot’s current view during a session.
 - **Settings → Integrations** connects Discord or Telegram. Use `/alyp action:start` in Discord or `/start` in Telegram to start the current queue.
-- **Settings → Data** opens your saved files. To keep profiles and history with the portable app, create an `Alyp-data` folder next to `Alyp.exe` before launch. Keep it when updating.
+- **Settings → Data** opens your saved files. For a portable installation, create an `Alyp-data` folder next to `Alyp.exe` or `Alyp.app` before launch. Move that folder with the app to keep your profiles and match history.
 
 ## Build
 

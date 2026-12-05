@@ -30,7 +30,10 @@ PYLA_NUMERIC_FIELDS = {"current_trophies", "trophy_delta", "new_winstreak", "pow
 
 def data_folder():
     if getattr(sys, "frozen", False):
-        portable = Path(sys.executable).parent / "Alyp-data"
+        installation = Path(sys.executable).parent
+        if sys.platform == "darwin" and installation.parts[-3:] == ("Contents", "Resources", "engine"):
+            installation = installation.parents[3]
+        portable = installation / "Alyp-data"
         storage = os.environ.get("ALYP_DESKTOP_STORAGE")
         if storage == "portable" or (storage != "local" and portable.is_dir()):
             return portable / "history"
