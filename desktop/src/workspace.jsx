@@ -118,7 +118,7 @@ export function SettingsPanel({
             {[
               ["resume_queue", "Resume unfinished queue on this device"],
               ["play_again_on_win", "Play again after a win"],
-              ["recover_game", "Open the game if it isnâ€™t running"],
+              ["recover_game", "Open the game if it isn’t running"],
               ["notify_goals", "Desktop notifications for completed goals"],
             ].map(([key, label]) => (
               <label key={key} className="checkbox-label">
