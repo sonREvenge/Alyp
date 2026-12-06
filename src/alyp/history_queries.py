@@ -259,6 +259,7 @@ def trophy_history(db, name=None, account=None, through=None, snapshot=None):
     all_brawlers = name == ""
     requested = history_brawler_name(name).casefold()
     records = {}
+    charts = {}
     selected_keys = {}
     tracked = {}
     totals = {}
@@ -304,6 +305,7 @@ def trophy_history(db, name=None, account=None, through=None, snapshot=None):
                     continue
                 selected_keys[tag] = key
                 records.pop(tag, None)
+                charts.pop(tag, None)
         if not on_page:
             continue
         delta = after - before
@@ -313,9 +315,14 @@ def trophy_history(db, name=None, account=None, through=None, snapshot=None):
             totals[tag] = totals.get(tag, 0) + after - brawlers.get(key, 0)
             brawlers[key] = after
             after, count = totals[tag], len(brawlers)
+        point = ended, run, after, count, delta, result
         if tag not in records:
-            records[tag] = deque(maxlen=121) if through is not None else []
-        records[tag].append((match_id, (ended, run, after, count, delta, result)))
+            records[tag] = deque(maxlen=121)
+            if through is None:
+                charts[tag] = []
+        records[tag].append((match_id, point))
+        if through is None:
+            charts[tag].append(point)
 
     accounts = sorted(last_by_account, key=last_by_account.get, reverse=True)
     if account is None:
@@ -324,13 +331,12 @@ def trophy_history(db, name=None, account=None, through=None, snapshot=None):
     names = sorted(variants.values(), key=str.casefold)
     selected = "" if all_brawlers else variants.get(selected_keys.get(account))
 
-    matches = records.get(account, ())
-    recent = list(matches) if through is not None else matches[-121:]
+    recent = list(records.get(account, ()))
     older = recent[0][0] if len(recent) > 120 else None
     points = [point for _, point in recent[-120:]]
     return {
         "accounts": accounts, "account": account, "brawlers": names, "selected": selected,
         "points": points, "older": older, "newest": recent[-1][0] if recent else None,
         "snapshot": max(last_by_account.values(), default=None),
-        "chart": [point for _, point in matches] if through is None else None,
+        "chart": charts.get(account, []) if through is None else None,
     }

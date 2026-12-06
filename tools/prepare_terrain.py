@@ -35,16 +35,37 @@ def directml_graph(graph):
     graph.output.append(helper.make_tensor_value_info("mask", TensorProto.UINT8, shape))
 
 
-def save_variant(target, source, configure):
+def packed_input(graph):
+    original = graph.input[0]
+    name = original.name
+    _, _, height, width = [axis.dim_value for axis in original.type.tensor_type.shape.dim]
+    original.CopyFrom(helper.make_tensor_value_info("bgr_pixels", TensorProto.UINT8, [1, height, width, 3]))
+    graph.initializer.extend([
+        helper.make_tensor("rgb_order", TensorProto.INT64, [3], [2, 1, 0]),
+        helper.make_tensor("pixel_scale", TensorProto.FLOAT, [], [1 / 255]),
+    ])
+    for index, node in enumerate([
+        helper.make_node("Transpose", ["bgr_pixels"], ["bgr_planes"], perm=[0, 3, 1, 2]),
+        helper.make_node("Gather", ["bgr_planes", "rgb_order"], ["rgb_bytes"], axis=1),
+        helper.make_node("Cast", ["rgb_bytes"], ["rgb_float"], to=TensorProto.FLOAT),
+        helper.make_node("Mul", ["rgb_float", "pixel_scale"], [name]),
+    ]):
+        graph.node.insert(index, node)
+
+
+def save_variant(target, source_name, source, *transforms):
     model = onnx.load_model_from_string(source)
     for tensor in model.graph.initializer:
         data = tensor.raw_data
         if len(data) < 1024:
             continue
         offset = source.index(data)
-        external_data_helper.set_external_data(tensor, "terrain.onnx", offset, len(data))
+        external_data_helper.set_external_data(tensor, source_name, offset, len(data))
         tensor.ClearField("raw_data")
-    configure(model.graph)
+    for transform in transforms:
+        transform(model.graph)
+    if packed_input in transforms:
+        model.metadata_props.add(key="alyp.source_sha256", value=hashlib.sha256(source).hexdigest())
     with NamedTemporaryFile(dir=target.parent, suffix=".onnx", delete=False) as stream:
         temporary = Path(stream.name)
     try:
@@ -57,11 +78,21 @@ def save_variant(target, source, configure):
 
 def main():
     folder = Path(__file__).resolve().parents[1] / "assets" / "models"
-    source = (folder / "terrain.onnx").read_bytes()
-    if hashlib.sha256(source).hexdigest() != "4029b34318b056e577848683f546cddf5b7ab73c3f4a025caa56c722ca837f8a":
-        raise ValueError("Unexpected terrain model revision")
-    save_variant(folder / "terrain_cpu.onnx", source, cpu_graph)
-    save_variant(folder / "terrain_dml.onnx", source, directml_graph)
+    for name, digest in {
+        "entities": "10932b7d25a54754f376435cea08ce047271a940a6860afd607a072833e73829",
+        "objectives": "d527c6ffe751f1d709df1b0afa74155519c1aa0612abf4926fe400327b76ce47",
+        "terrain": "4029b34318b056e577848683f546cddf5b7ab73c3f4a025caa56c722ca837f8a",
+    }.items():
+        filename = f"{name}.onnx"
+        source = (folder / filename).read_bytes()
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise ValueError(f"Unexpected {name} model revision")
+        if name == "terrain":
+            save_variant(folder / "terrain_cpu.onnx", filename, source, cpu_graph)
+            save_variant(folder / "terrain_dml.onnx", filename, source, directml_graph)
+            save_variant(folder / "terrain_bgr.onnx", filename, source, directml_graph, packed_input)
+        else:
+            save_variant(folder / f"{name}_bgr.onnx", filename, source, packed_input)
 
 
 if __name__ == "__main__":

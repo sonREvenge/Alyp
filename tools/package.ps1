@@ -64,7 +64,8 @@ try {
     if ($LASTEXITCODE) { throw 'electron packager' }
     $adbArchive = Join-Path $stage.FullName 'platform-tools.zip'
     $adbUrl = 'https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip'
-    Invoke-WebRequest -UseBasicParsing -Uri $adbUrl -OutFile $adbArchive
+    curl.exe --fail --location --retry 3 --connect-timeout 20 --max-time 120 --output $adbArchive $adbUrl
+    if ($LASTEXITCODE) { throw 'Download Android platform-tools' }
     if ((Get-FileHash -LiteralPath $adbArchive).Hash -ne '89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d') {
         throw 'Unexpected Android platform-tools checksum.'
     }

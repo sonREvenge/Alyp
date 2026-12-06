@@ -1,3 +1,4 @@
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ TERRAIN_REUSE = {
     "CUDAExecutionProvider": (0.16, 3, 48),
 }
 PROVIDER_ERRORS = (ort_errors.Fail, ort_errors.RuntimeException, ort_errors.EPFail)
+MODEL_ERRORS = (*PROVIDER_ERRORS, ort_errors.InvalidArgument, ort_errors.InvalidGraph,
+                ort_errors.InvalidProtobuf, ort_errors.NoModel, ort_errors.NoSuchFile, ort_errors.NotImplemented)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +97,27 @@ def terrain_interface(session, masked):
     ) == ("tensor(float)", output_shape)
 
 
+def packed_interface(session, classes, source):
+    inputs, outputs = session.get_inputs(), session.get_outputs()
+    if len(inputs) != 1 or len(outputs) != 1 or inputs[0].type != "tensor(uint8)":
+        return False
+    shape = inputs[0].shape
+    if len(shape) != 4 or shape[0] != 1 or shape[3] != 3 or not all(type(n) is int and n > 0 for n in shape[1:3]):
+        return False
+    if source is not None:
+        expected = session.get_modelmeta().custom_metadata_map.get("alyp.source_sha256")
+        try:
+            with source.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    return False
+        except OSError:
+            return False
+    output = outputs[0]
+    if classes is None:
+        return output.name == "mask" and output.type == "tensor(uint8)" and output.shape == shape[:3]
+    return output.type == "tensor(float)" and len(output.shape) == 3 and output.shape[:2] == [1, 7 + len(classes)]
+
+
 class Vision:
     def __init__(
         self, provider="auto", folder=None, threads=4, *, low_memory_cpu=False, defer_battle=False
@@ -101,7 +125,9 @@ class Vision:
         self.threads = min(threads, available_cpu_count())
         self.low_memory_cpu = low_memory_cpu
         self.defer_battle = defer_battle
-        folder = Path(folder) if folder else asset_folder() / "models"
+        bundled = asset_folder() / "models"
+        folder = Path(folder) if folder else bundled
+        self.custom_models = folder.resolve() != bundled.resolve()
         available = ort.get_available_providers()
         selected = (
             [p for p in PROVIDERS.values() if p in available]
@@ -112,6 +138,7 @@ class Vision:
             raise ValueError(f"{provider.upper()} is unavailable. Select Automatic in Settings under Performance.")
         self.labels = {}
         self.folder, self.automatic = folder, provider == "auto"
+        self.allow_packed = True
         for name in ("entities", "objectives"):
             classes = json.loads((folder / f"{name}.json").read_text())["classes"]
             self.labels[name] = [classes[str(i)] for i in range(len(classes))]
@@ -135,6 +162,7 @@ class Vision:
         return options
 
     def _open(self, provider):
+        self.packed_models = set()
         self.options = self._session_options(provider, self.threads)
         self.pose_options = {}
         self.pose_worker = None
@@ -159,43 +187,42 @@ class Vision:
         self.share_cuda_input = provider == "CUDAExecutionProvider"
 
     def _open_model(self, name, provider, options):
-        model_path = self.folder / f"{name}.onnx"
-        session = None
+        self.packed_models.discard(name)
+        variants = []
+        if provider == "DmlExecutionProvider" and self.allow_packed:
+            variants.append((f"{name}_bgr.onnx", True))
         if name == "terrain":
-            variant, masked = {
-                "CPUExecutionProvider": ("terrain_cpu.onnx", False),
-                "DmlExecutionProvider": ("terrain_dml.onnx", True),
-                "CUDAExecutionProvider": ("terrain_dml.onnx", True),
-            }.get(provider, (None, False))
-            optimized = self.folder / variant if variant else None
-            if optimized is not None and optimized.is_file():
-                try:
-                    session = ort.InferenceSession(str(optimized), options, providers=[provider])
-                    if provider in session.get_providers() and terrain_interface(session, masked):
-                        model_path = optimized
-                    else:
-                        session = None
-                except (
-                    ort_errors.InvalidArgument,
-                    ort_errors.InvalidGraph,
-                    ort_errors.InvalidProtobuf,
-                    ort_errors.Fail,
-                    ort_errors.NoModel,
-                    ort_errors.NoSuchFile,
-                    ort_errors.NotImplemented,
-                    ort_errors.EPFail,
-                    ort_errors.RuntimeException,
-                ):
-                    session = None
-        if session is None:
-            session = ort.InferenceSession(str(model_path), options, providers=[provider])
+            if provider == "CPUExecutionProvider":
+                variants.append(("terrain_cpu.onnx", False))
+            elif provider in ("DmlExecutionProvider", "CUDAExecutionProvider"):
+                variants.append(("terrain_dml.onnx", False))
+        for filename, packed in variants:
+            path = self.folder / filename
+            if not path.is_file():
+                continue
+            try:
+                session = ort.InferenceSession(str(path), options, providers=[provider])
+                if provider in session.get_providers():
+                    source = self.folder / f"{name}.onnx" if packed and self.custom_models else None
+                    if packed and packed_interface(session, self.labels.get(name), source):
+                        self.packed_models.add(name)
+                        break
+                    if not packed and terrain_interface(session, filename == "terrain_dml.onnx"):
+                        break
+            except MODEL_ERRORS:
+                pass
+            session = None
+        else:
+            filename = f"{name}.onnx"
+            session = ort.InferenceSession(str(self.folder / filename), options, providers=[provider])
         if name == "terrain":
-            self.terrain_model = model_path.name
+            self.terrain_model = filename
         if provider not in session.get_providers():
             raise ort_errors.EPFail(f"Could not initialize {provider}")
         session.disable_fallback()
         model_input = session.get_inputs()[0]
-        return session, model_input.name, tuple(model_input.shape[2:][::-1])
+        spatial = model_input.shape[1:3] if name in self.packed_models else model_input.shape[2:]
+        return session, model_input.name, tuple(reversed(spatial))
 
     def prepare_battle(self):
         try:
@@ -219,6 +246,14 @@ class Vision:
         if not self.sessions:
             self._open("CPUExecutionProvider")
         try:
+            try:
+                return self._infer(frame, threshold, battle_only, captured_at)
+            except MODEL_ERRORS:
+                if not self.packed_models:
+                    raise
+            self.allow_packed = False
+            self.sessions.clear()
+            self._open(self.provider)
             return self._infer(frame, threshold, battle_only, captured_at)
         except PROVIDER_ERRORS:
             if not self.automatic or self.provider == "CPUExecutionProvider":
@@ -309,7 +344,8 @@ class Vision:
                     name == "entities" and objective is not None and objective[2] == size
                     and (not battle_only or previous and any(obj.label == "player" for obj in previous[3]))
                 )
-                if tensor is None:
+                packed = self.provider == "DmlExecutionProvider" and name in self.packed_models
+                if not packed and tensor is None:
                     tensor = self._input_tensor(canvas)
                 if paired and self.provider == "CUDAExecutionProvider" and self.share_cuda_input:
                     device_tensor = self._cuda_pose_input(tensor)
@@ -321,6 +357,8 @@ class Vision:
                         self.cache["objectives"] = canvas, transform, threshold, detections
                 else:
                     model_input = device_tensor if device_tensor is not None and name != "terrain" else tensor
+                    if packed:
+                        model_input = canvas[None]
                     result = self._model(name, session, input_name, model_input, transform, threshold)
                 self.cache[name] = canvas, transform, result_threshold, result
             if name == "terrain":
@@ -375,7 +413,7 @@ class Vision:
             transform.top : transform.top + transform.height,
             transform.left : transform.left + transform.width,
         ]
-        if self.terrain_model == "terrain_dml.onnx":
+        if self.terrain_model in ("terrain_dml.onnx", "terrain_bgr.onnx"):
             (mask,) = session.run(["mask"], {input_name: tensor})
             terrain = mask[region]
         else:

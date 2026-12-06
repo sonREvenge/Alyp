@@ -4,9 +4,9 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "alyp"
-version = "1.0.5"
+version = "1.0.6"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26,<3", "opencv-python>=4.9,<5", "onnxruntime>=1.20,<2", "av>=12,<19", "rapidocr-onnxruntime~=1.4.4", "tomli-w>=1.1,<2"]
+dependencies = ["numpy>=1.26,<3", "opencv-python>=4.9,<5", "onnxruntime>=1.20,<2", "av>=12,<19", "rapidocr-onnxruntime~=1.4.4", "tomli-w>=1.1,<2", "pydantic-monty==1.7.0"]
 
 [project.scripts]
 alyp = "alyp.cli:main"

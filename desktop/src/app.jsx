@@ -75,7 +75,6 @@ const deviceStates = new Map([
   ["authorizing", ["Authorizing", "Waiting for Android to authorize this computer."]],
   ["connecting", ["Connecting", "ADB is connecting to the selected device."]],
   ["no permissions", ["Access denied", "Grant this computer access to the Android device."]],
-  ["offline", ["Offline", "Reconnect the selected device or choose another."]],
 ]);
 function App() {
   const api = useFileRequests();
@@ -374,7 +373,7 @@ function App() {
     setDeviceError(null);
     try {
       const found = await api(cmd, { address: target, serial, discover });
-      setDevices(found);
+      setDevices(Object.fromEntries(Object.entries(found).filter(([, state]) => state !== "offline")));
       const usable = Object.keys(found).filter((k) => found[k] === "device");
       if (cmd === "connect" && found[target] === "device") {
         selectDevice(target);
@@ -480,6 +479,7 @@ function App() {
   const queue = (status.active && status.queue) || draftQueue;
   const currentBrawlerOnly = queue.length === 1 && !queue[0].brawler;
   const deviceState = devices?.[serial];
+  const visibleDevice = deviceState || status.active ? serial : "";
   const deviceReady = deviceState === "device";
   const checkingDevice = devices === undefined;
   useEffect(() => {
@@ -518,7 +518,7 @@ function App() {
     ? gameModes.find(([mode]) => mode === status.game_mode)?.[1]
     : null;
   const playstyle = queueEntry
-    ? (playstyleNames.get(queueEntry.style) ?? "Balanced")
+    ? (queueEntry.style?.startsWith("pyla:") ? queueEntry.style.slice(5) : playstyleNames.get(queueEntry.style) ?? "Balanced")
     : null;
   const portrait = queueEntry?.brawler && brawlersByKey.get(rosterKey(queueEntry.brawler))?.icon;
   const phaseLabel = status.active ? sessionLabels.get(status.phase) : null;
@@ -709,7 +709,7 @@ function App() {
         aria-busy={busy || quitting}
         inert={quitting}
       >
-        {sidebar && <AppSidebar page={page} navigate={go} toggle={sidebarToggle} showDancer={sidebarDancer && !background} />}
+        {sidebar && <AppSidebar page={page} navigate={go} toggle={sidebarToggle} background={background} onError={failure} showDancer={sidebarDancer && !background} />}
         <main
           className="workspace"
           data-page={page}
@@ -810,7 +810,7 @@ function App() {
                       setPicker(open);
                       if (open && !deviceScan) scanDevices();
                     }}
-                    value={serial ? "device:" + serial : null}
+                    value={visibleDevice ? "device:" + visibleDevice : null}
                     disabled={!!status.active}
                     onValueChange={(value) => {
                       if (value === "add") {
@@ -830,8 +830,8 @@ function App() {
                       aria-describedby={!deviceReady && dashboardNotice ? "selected-android-device session-state-detail" : "selected-android-device"}
                     >
                       <Monitor aria-hidden="true" />
-                      <span id="selected-android-device" title={serial || undefined}>
-                        {serial || "Select device"}
+                      <span id="selected-android-device" title={visibleDevice || undefined}>
+                        {visibleDevice || "Select device"}
                       </span>
                     </SelectTrigger>
                     <SelectPopup>
@@ -977,7 +977,7 @@ function App() {
               <SettingsContent key={settingsTab}>
                 {settingsTab === "appearance" && (
                   <div className="settings-stack">
-                    <section className="box settings-card">
+                    <section className="box settings-card personalization-card">
                       <h2>Personalization</h2>
                       <DisplayNameForm
                         name={displayName ?? ""}
@@ -1078,7 +1078,7 @@ function App() {
               active={status.active}
             />
           ) : page === "playstyles" ? (
-            <Playstyles parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
+            <Playstyles importStyle={() => api("importPylaStyle")} task={task} busy={busy} parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
           ) : page === "logs" ? (
             <Logs
               request={api}

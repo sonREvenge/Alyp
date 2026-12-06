@@ -1,8 +1,19 @@
+from hashlib import sha256
+
 import cv2
 import numpy as np
 
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def pixel_digest(image):
+    if image.flags.c_contiguous:
+        return sha256(image).digest()
+    digest = sha256()
+    for row in image:
+        digest.update(row if row.flags.c_contiguous else row.tobytes())
+    return digest.digest()
 
 
 def read_image(path, mode=cv2.IMREAD_COLOR):

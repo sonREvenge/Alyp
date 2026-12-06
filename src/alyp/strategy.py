@@ -28,6 +28,7 @@ class Decision:
     path: tuple = ()
     target_label: str | None = None
     holding_ball: bool = False
+    script_actions: tuple | None = None
 
 
 def unit(x, y):
@@ -76,6 +77,7 @@ def nearby_gas(frame, player, radius_in_pixels=212):
 class Strategy:
     def __init__(self):
         self.target = None
+        self.pyla = self.pyla_key = None
         self.last_move = None
         self.last_position = None
         self.still_since = 0
@@ -170,7 +172,14 @@ class Strategy:
         showdown_frame=None,
         brawl_ball_frame=None,
         custom_priorities=CUSTOM_PRIORITIES,
+        pyla=None,
     ):
+        key = (style, pyla[1].brawler, pyla[0]) if pyla else None
+        if key != self.pyla_key:
+            if self.pyla is not None:
+                self.pyla.close()
+            self.pyla = None
+            self.pyla_key = key
         player = _navigation.best_player(objects)
         if player is None:
             self.movement(None, now)
@@ -238,6 +247,17 @@ class Strategy:
         contact = None
         support_path = []
         gas = nearby_gas(showdown_frame, player) if showdown_frame is not None else None
+        if pyla and not holding_ball:
+            from .pyla_style import PylaStyle
+
+            source, entry, frame, controls = pyla
+            if self.pyla is None:
+                self.pyla = PylaStyle(source)
+            move, actions = self.pyla.run(objects, player, terrain, ratio, entry, frame, controls, showdown_frame, now)
+            direction = unit(*move)
+            if gas is None:
+                return Decision(style[5:], direction, aim, "attack" if "attack" in actions else None,
+                                target_label=target.label if target else None, script_actions=actions)
         if not (holding_ball or retreat) and gas is None:
             balls = [obj for obj in objects if obj.label == "ball"]
             if len(balls) == 1:
@@ -380,4 +400,5 @@ class Strategy:
             reason, direction, aim, ability, positions,
             target.label if aim is not None else None,
             holding_ball,
+            actions if pyla and not holding_ball else None,
         )

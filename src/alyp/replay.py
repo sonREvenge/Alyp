@@ -79,7 +79,7 @@ def replay(args):
 
     with ExitStack() as files:
         if trace:
-            manifest, trace_frames = files.enter_context(recorded_frames(args.source))
+            manifest, trace_frames = files.enter_context(recorded_frames(args.source, share_frames=True))
             profile = manifest.get("settings")
             if args.config:
                 settings = load(args.config)
@@ -182,6 +182,7 @@ def replay(args):
                 brawl_ball_frame=frame if menus.game_mode == BRAWL_BALL else None,
                 captured_at=captured_at,
                 custom_priorities=settings.custom_priorities,
+                pyla=settings.playstyle_context(entry, frame),
             )
             menu = None
             if intro:

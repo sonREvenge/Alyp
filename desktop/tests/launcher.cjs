@@ -72,6 +72,28 @@ async function fixture(t) {
   return { child, pids };
 }
 
+test("packaged engine executes an imported playstyle on a combat frame", { skip: !process.env.ALYP_TEST_EXE }, async (t) => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "Alyp playstyle "));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const app = path.dirname(process.env.ALYP_TEST_EXE);
+  const engine = process.platform === "darwin"
+    ? path.resolve(app, "../Resources/engine/alyp-engine")
+    : path.join(app, "alyp-engine.exe");
+  const profile = path.join(folder, "profile.toml");
+  await writeFile(profile, [
+    'provider = "cpu"', "confidence = 0.3", "[pyla_styles]",
+    'Right = "movement = (JOYSTICK_RADIUS, 0)"',
+    "[[queue]]", 'brawler = "Colt"', 'style = "pyla:Right"',
+  ].join("\n"));
+  const image = path.join(__dirname, "fixtures/training-controls.png");
+  const { stdout } = await promisify(execFile)(engine, ["replay", image, "--config", profile], {
+    cwd: folder, windowsHide: true, timeout: 90000,
+  });
+  const frame = JSON.parse(stdout);
+  assert.equal(frame.decision.reason, "Right");
+  assert.deepEqual(frame.simulated_controls[0].move, [1, 0]);
+});
+
 test(
   "packaged desktop service replies after an invalid request and exits on EOF",
   { skip: process.platform !== "win32" || !process.env.ALYP_TEST_EXE },

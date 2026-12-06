@@ -1,4 +1,4 @@
-from hashlib import sha256
+from .images import pixel_digest
 
 
 class GameWatch:
@@ -24,13 +24,7 @@ class GameWatch:
             self.signature = None
             self.changed_at = stamp
         else:
-            digest = sha256()
-            if frame.flags.c_contiguous:
-                digest.update(frame)
-            else:
-                for row in frame:
-                    digest.update(row if row.flags.c_contiguous else row.tobytes())
-            signature = digest.digest()
+            signature = pixel_digest(frame)
             if interrupted or signature != self.signature:
                 self.changed_at = stamp
             self.signature = signature

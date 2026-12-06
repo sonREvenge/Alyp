@@ -90,6 +90,36 @@ async function waitStored(folder, pattern) {
   assert.match(stored(folder), pattern);
 }
 
+test("the sidebar opens a newer stable release in the browser", async (t) => {
+  const { app, page } = await (await fixture(t)).launch();
+  const check = () => page.evaluate(() => window.alyp.request("checkRelease"));
+  await check();
+  await app.evaluate(({ app, net, shell }) => {
+    let offset = 0;
+    const clock = Date.now;
+    Date.now = () => clock() + offset;
+    globalThis.offerRelease = (tag) => {
+      offset += 2 * 60 * 60 * 1000;
+      net.fetch = async () => Response.json({ tag_name: tag, draft: false, prerelease: false });
+    };
+    globalThis.offerRelease(app.getVersion());
+    shell.openExternal = async (url) => { globalThis.openedRelease = url; };
+  });
+  await page.reload();
+  assert.equal(await check(), null);
+  const notice = page.getByRole("button", { name: /Update available/ });
+  assert.equal(await notice.count(), 0);
+  await app.evaluate(() => globalThis.offerRelease("v9.10.0"));
+  await page.reload();
+  await notice.waitFor();
+  const settings = await page.getByRole("button", { name: "Settings", exact: true }).boundingBox();
+  const update = await notice.boundingBox();
+  assert.ok(settings.x + settings.width <= update.x);
+  await notice.focus();
+  await notice.press("Enter");
+  assert.equal(await app.evaluate(() => globalThis.openedRelease), "https://github.com/sonREvenge/Alyp/releases/tag/v9.10.0");
+});
+
 test("workspace motion responds to hover, keyboard and reduced motion", async (t) => {
   const { page } = await (await fixture(t)).launch();
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -298,6 +328,28 @@ test("integrations show the connected bot's device after the Dashboard selection
   assert.equal(await form.getByLabel("Bot token", { exact: true }).inputValue(), "");
 });
 
+test("imported playstyles stay usable after the original file is removed", async (t) => {
+  const context = await fixture(t);
+  const file = path.join(context.folder, "movement.pyla");
+  await writeFile(file, '{"name":"Right flank"}\nmovement = (JOYSTICK_RADIUS, 0)\n');
+  let { app, page } = await context.launch();
+  await page.getByRole("button", { name: "Playstyles", exact: true }).click();
+  await page.getByRole("button", { name: "Import .pyla" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import playstyle" });
+  await dialog.locator('[role="listbox"][aria-busy="false"]').waitFor();
+  await dialog.getByLabel("File name", { exact: true }).fill(file);
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  const card = () => page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Right flank" }) });
+  await card().getByRole("button", { name: "Apply to queue" }).click();
+  await card().getByRole("button", { name: "Applied to queue" }).waitFor();
+  await rm(file);
+  await close(app);
+  ({ app, page } = await context.launch());
+  await page.getByRole("button", { name: "Playstyles", exact: true }).click();
+  await card().getByRole("button", { name: "Applied to queue" }).waitFor();
+  assert.ok(await card().getByRole("button", { name: "Remove" }).isDisabled());
+});
+
 test("device picker follows Android authorization for the remembered device", async (t) => {
   const { app, page } = await (await fixture(t)).launch();
   await app.evaluate(({ ipcMain }) => {
@@ -389,7 +441,7 @@ test("the dashboard discovers a newly started emulator and notices when it stops
   await app.evaluate(() => { globalThis.emulatorRunning = false; });
   await page.clock.fastForward(12500);
   await page.getByText("Reconnect the selected device or choose another.", { exact: true }).waitFor();
-  assert.equal(await picker.textContent(), "127.0.0.1:5555");
+  assert.equal(await picker.textContent(), "Select device");
   assert.ok(await start.isDisabled());
   assert.deepEqual(await start.boundingBox(), connectedPosition);
   assert.deepEqual((await app.evaluate(() => globalThis.scans)).slice(-2), [true, false]);
@@ -506,12 +558,15 @@ test("Dashboard keeps the result visible when the device disconnects", async (t)
     [picker, start, reconnect, refresh].map((control) => control.boundingBox()),
   );
   assert.ok(Math.abs(pickerBox.width - startBox.width) < 1);
-  assert.equal(await deviceLabel.textContent(), serial);
+  assert.equal(await deviceLabel.textContent(), "Select device");
   assert.ok(await deviceLabel.evaluate((label) => label.scrollWidth === label.clientWidth));
   assert.ok(Math.abs(noticeBox.y + noticeBox.height / 2 - refreshBox.y - refreshBox.height / 2) < 1);
   assert.ok(await result.isVisible());
   assert.ok(await start.isDisabled());
   assert.equal(await start.getAttribute("aria-describedby"), "session-state-detail");
+  await picker.click();
+  await page.getByRole("option", { name: "Add by address" }).waitFor();
+  assert.equal(await page.getByRole("option", { name: new RegExp(serial) }).count(), 0);
 });
 
 test("saved bot tokens survive restart and can be forgotten independently", async (t) => {
@@ -850,7 +905,24 @@ test("the sidebar dancer preference survives a restart", async (t) => {
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     return page.getByRole("checkbox", { name: "Show sidebar dancer" });
   }
-  await (await appearance(first.page)).uncheck();
+  const firstDancer = await appearance(first.page);
+  const card = first.page.locator(".personalization-card");
+  for (const width of [440, 280]) {
+    const layout = await card.evaluate((element, width) => {
+      element.style.maxWidth = width + "px";
+      const bounds = (selector) => element.querySelector(selector).getBoundingClientRect();
+      const name = bounds("input"), save = bounds("button"), dancer = bounds(".checkbox-label");
+      return {
+        fits: save.right <= element.getBoundingClientRect().right && element.scrollWidth <= element.clientWidth,
+        stacked: save.top >= name.bottom,
+        gap: dancer.top - Math.max(name.bottom, save.bottom),
+      };
+    }, width);
+    assert.ok(layout.fits);
+    assert.equal(layout.stacked, width === 280);
+    assert.ok(layout.gap >= 12);
+  }
+  await firstDancer.uncheck();
   await first.page.locator(".sidebar-art img").waitFor({ state: "detached" });
   await close(first.app);
   const { page } = await context.launch();

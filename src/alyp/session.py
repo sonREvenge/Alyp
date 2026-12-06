@@ -437,6 +437,7 @@ def run(
                     brawl_ball_frame=frame if game_mode == BRAWL_BALL else None,
                     captured_at=stamp,
                     custom_priorities=settings.custom_priorities,
+                    pyla=settings.playstyle_context(entry, frame),
                 )
                 decision_ms = (time.perf_counter() - decision_start) * 1000
 

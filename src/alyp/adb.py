@@ -231,6 +231,30 @@ def _local_listener(port):
         return False
 
 
+def _mumu_port_groups():
+    if os.name != "nt" or not os.getenv("ProgramFiles"):
+        return ((7555,),)
+    from xml.etree import ElementTree
+
+    instances = Path(os.environ["ProgramFiles"]) / "Netease/MuMuPlayer/vms"
+    groups = []
+    for path in instances.glob("*/*.nemu"):
+        try:
+            rules = ElementTree.parse(path).iterfind(".//{*}Forwarding")
+            ports = [
+                int(rule.get("hostport")) for rule in rules
+                if rule.get("guestport") == "5555" and rule.get("proto") == "1"
+                and rule.get("hostip", "") in ("", "127.0.0.1")
+                and re.fullmatch(r"[0-9]{1,5}", rule.get("hostport", ""))
+                and 0 < int(rule.get("hostport")) <= 65535
+            ]
+        except (OSError, ElementTree.ParseError):
+            continue
+        if ports:
+            groups.append(tuple(ports))
+    return tuple(groups) or ((7555,),)
+
+
 def _boot_id(executable, serial, cancel):
     try:
         identifier = execute(
@@ -297,7 +321,13 @@ def device_choices(states, preferred=None, *, executable=None, cancel=None):
         if (port := emulator_port(serial)) is not None:
             ports.setdefault(port, []).append(serial)
 
-    groups = [serials for serials in ports.values() if len(serials) > 1]
+    groups = []
+    if len(ports) > 1:
+        for aliases in _mumu_port_groups():
+            members = [serial for port in aliases for serial in ports.pop(port, ())]
+            if len(members) > 1:
+                groups.append(members)
+    groups.extend(serials for serials in ports.values() if len(serials) > 1)
     if not groups:
         return states
 
@@ -322,11 +352,8 @@ def discover_devices(remembered=None):
 
     def listed(port):
         return {
-            states[serial] for serial in (
-                f"emulator-{port - 1}",
-                f"127.0.0.1:{port}",
-                f"localhost:{port}",
-            ) if serial in states and states[serial] != "offline"
+            states[serial] for serial in emulator_transports(port)
+            if serial in states and states[serial] != "offline"
         }
 
     configured_ports = _bluestacks_ports()
@@ -337,6 +364,17 @@ def discover_devices(remembered=None):
         for port in configured_ports
         if not listed(port) and _local_listener(port)
     ]
+    mumu_groups = _mumu_port_groups()
+    preferred_port = emulator_port(remembered or "")
+    for group in mumu_groups:
+        if any(listed(port) for port in group):
+            continue
+        ordered = (preferred_port, *group) if preferred_port in group else group
+        for port in dict.fromkeys(ordered):
+            if port in ports or _local_listener(port):
+                if port not in ports:
+                    ports.append(port)
+                break
     for attempt in range(4):
         waiting = (
             any(not listed(port) for port in ports)
@@ -347,7 +385,10 @@ def discover_devices(remembered=None):
             break
         time.sleep(0.25)
         states = device_states(executable=executable)
-    missing = [port for port in ports if not listed(port)]
+    missing = [
+        port for port in ports if not listed(port)
+        and not any(port in group and any(listed(alias) for alias in group) for group in mumu_groups)
+    ]
 
     def connect_port(port):
         try:

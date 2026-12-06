@@ -34,6 +34,7 @@ class Sample:
             objects, terrain, frame.shape[1] / frame.shape[0], now,
             entry.style, entry.reach, entry.projectile_speed, entry.lob, entry.retreat_range,
             captured_at=self.captured, custom_priorities=self.settings.custom_priorities,
+            pyla=self.settings.playstyle_context(entry, frame),
             showdown_frame=frame if self.mode in SHOWDOWN_MODES or (self.mode == "auto" and self.showdown_hud) else None,
             brawl_ball_frame=frame if self.mode == BRAWL_BALL else None,
         )
@@ -52,7 +53,7 @@ def images(source):
         from alyp.android import Surface
         from alyp.recording import recorded_frames
 
-        with recorded_frames(source) as (manifest, frames):
+        with recorded_frames(source, share_frames=True) as (manifest, frames):
             settings = parse(manifest["settings"])
             mode = settings.game_mode
             for processed_at, frame, event in frames:

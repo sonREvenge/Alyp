@@ -8,6 +8,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
+from hashlib import sha256
 from sys import float_info
 from uuid import uuid4
 from zipfile import ZIP_STORED, ZipFile
@@ -17,6 +18,7 @@ import numpy as np
 
 from .adb import Cancelled
 from .history import recordings_dir
+from .images import pixel_digest
 
 
 MAX_ARCHIVE_ENTRIES = 200_000
@@ -45,6 +47,7 @@ class Recorder:
         self.error = None
         self.limit_kind = None
         self.frames_written = 0
+        self.last_image = self.last_pixels = self.last_png = None
         self.saved = False
         self.dropped = 0
         self.skipped_frames = 0
@@ -118,13 +121,31 @@ class Recorder:
             self.frame_slots.release()
 
     def _write_event(self, archive, index, event, frame=None):
-        if len(archive.filelist) + 2 + (frame is not None) > MAX_ARCHIVE_ENTRIES:
+        if len(archive.filelist) + 2 > MAX_ARCHIVE_ENTRIES:
             self.limit_kind = "entries"
             return False
         event = dict(event)
+        image = None
+        if frame is not None:
+            pixels = (frame.shape, frame.dtype, pixel_digest(frame)) if self.last_pixels is not None else None
+            if pixels is None or pixels != self.last_pixels:
+                ok, encoded = cv2.imencode(".png", frame, FRAME_PNG_PARAMS)
+                if not ok:
+                    raise ValueError("Could not encode a diagnostic frame")
+                png = sha256(encoded).digest()
+                if png == self.last_png:
+                    self.last_pixels = frame.shape, frame.dtype, pixel_digest(frame)
+                else:
+                    self.last_pixels = None
+                    self.last_png = png
+                    image = memoryview(encoded).cast("B")
+                    self.last_image = f"frames/{index:08d}.png"
+        if image is not None and len(archive.filelist) + 3 > MAX_ARCHIVE_ENTRIES:
+            self.limit_kind = "entries"
+            return False
         if event["type"] == "frame":
-            event["image"] = f"frames/{index:08d}.png" if frame is not None else None
-        content = json.dumps(event).encode("utf8")
+            event["image"] = self.last_image if frame is not None else None
+        content = json.dumps(event, separators=(",", ":")).encode("utf8")
         if len(content) > 1024**2:
             raise ValueError("A diagnostic event is too large")
         expected = (
@@ -136,11 +157,7 @@ class Recorder:
         if expected > self.limit:
             self.limit_kind = "size"
             return False
-        if frame is not None:
-            ok, encoded = cv2.imencode(".png", frame, FRAME_PNG_PARAMS)
-            if not ok:
-                raise ValueError("Could not encode a diagnostic frame")
-            image = memoryview(encoded).cast("B")
+        if image is not None:
             if expected + len(image) > self.limit:
                 self.limit_kind = "size"
                 return False
@@ -269,7 +286,7 @@ class Recorder:
 
 
 @contextmanager
-def recorded_frames(path):
+def recorded_frames(path, *, share_frames=False):
     with ZipFile(path) as archive:
         if len(archive.infolist()) > MAX_ARCHIVE_ENTRIES:
             raise ValueError("Recording metadata is too large")
@@ -286,6 +303,7 @@ def recorded_frames(path):
             raise ValueError("Unsupported diagnostic recording version")
 
         def frames():
+            previous_image = previous_frame = None
             for item in archive.infolist():
                 if not item.filename.startswith("events/") or not item.filename.endswith(".json"):
                     continue
@@ -306,6 +324,10 @@ def recorded_frames(path):
                         raise ValueError("Invalid recorded timestamp")
                 if not isinstance(image, str) or not image.startswith("frames/"):
                     raise ValueError("Invalid recorded frame")
+                if image == previous_image:
+                    yield float(event["time"]), previous_frame, event
+                    continue
+                previous_frame = None
                 try:
                     info = archive.getinfo(image)
                 except KeyError:
@@ -322,6 +344,9 @@ def recorded_frames(path):
                 del payload
                 if frame is None:
                     raise ValueError("Could not decode a recorded frame")
+                if share_frames:
+                    frame.flags.writeable = False
+                    previous_image, previous_frame = image, frame
                 yield float(event["time"]), frame, event
                 del frame
 

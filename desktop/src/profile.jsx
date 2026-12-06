@@ -81,6 +81,19 @@ export function readProfile(profile) {
     }
 
     const queue = doc.queue ?? [{}];
+    const library = doc.pyla_styles ?? {};
+    if (typeof library !== "object" || Array.isArray(library) || Object.keys(library).length > 32 ||
+      Object.entries(library).some(([name, code]) => !name.trim() || Array.from(name).length > 80 ||
+        ["__proto__", "prototype", "constructor"].includes(name) || typeof code !== "string" ||
+        !code.trim() || new TextEncoder().encode(code).length > 65536)) {
+      throw new Error("Invalid Pyla playstyle library.");
+    }
+    for (const { style } of queue) {
+      if (style === undefined || ["balanced", "support", "survive", "custom"].includes(style)) continue;
+      if (typeof style !== "string" || !style.startsWith("pyla:") || !Object.hasOwn(library, style.slice(5))) {
+        throw new Error("The queue references an unknown playstyle.");
+      }
+    }
     const migrated = queue.some((row) => Object.hasOwn(row, trioShowdown));
     if (migrated) {
       const flags = queue.map((row) => row[trioShowdown] ?? false);
@@ -388,6 +401,7 @@ export function Profile({
                       ["support", "Support"],
                       ["survive", "Survival"],
                       ["custom", "Custom"],
+                      ...Object.keys(doc.pyla_styles ?? {}).map(name => ["pyla:" + name, name]),
                     ]}
                   />
                 </label>

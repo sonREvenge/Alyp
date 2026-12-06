@@ -25,6 +25,7 @@
   },
   {
     "name": "Bull",
+    "super_type": "charge",
     "icon": "bull.png",
     "combat": {
       "reach": 0.31574,
@@ -85,6 +86,7 @@
   },
   {
     "name": "Jessie",
+    "super_type": "spawnable",
     "icon": "jessie.png",
     "combat": {
       "reach": 0.53333,
@@ -97,6 +99,7 @@
   },
   {
     "name": "Nita",
+    "super_type": "spawnable",
     "icon": "nita.png",
     "combat": {
       "reach": 0.35556,
@@ -121,6 +124,7 @@
   },
   {
     "name": "El Primo",
+    "super_type": "charge",
     "icon": "elprimo.png",
     "combat": {
       "reach": 0.17778,
@@ -145,6 +149,7 @@
   },
   {
     "name": "Crow",
+    "super_type": "charge",
     "icon": "crow.png",
     "combat": {
       "reach": 0.51296,
@@ -157,6 +162,7 @@
   },
   {
     "name": "Poco",
+    "super_type": "other",
     "icon": "poco.png",
     "combat": {
       "reach": 0.41481,
@@ -169,6 +175,7 @@
   },
   {
     "name": "Bo",
+    "super_type": "spawnable",
     "icon": "bo.png",
     "combat": {
       "reach": 0.51296,
@@ -181,6 +188,7 @@
   },
   {
     "name": "Piper",
+    "super_type": "charge",
     "icon": "piper.png",
     "combat": {
       "reach": 0.59259,
@@ -193,6 +201,7 @@
   },
   {
     "name": "Pam",
+    "super_type": "spawnable",
     "icon": "pam.png",
     "combat": {
       "reach": 0.53333,
@@ -217,6 +226,7 @@
   },
   {
     "name": "Darryl",
+    "super_type": "charge",
     "icon": "darryl.png",
     "combat": {
       "reach": 0.35556,
@@ -229,6 +239,7 @@
   },
   {
     "name": "Penny",
+    "super_type": "spawnable",
     "icon": "penny.png",
     "combat": {
       "reach": 0.47407,
@@ -253,6 +264,7 @@
   },
   {
     "name": "Tick",
+    "super_type": "spawnable",
     "icon": "tick.png",
     "combat": {
       "reach": 0.51296,
@@ -265,6 +277,7 @@
   },
   {
     "name": "Leon",
+    "super_type": "other",
     "icon": "leon.png",
     "combat": {
       "reach": 0.57222,
@@ -277,6 +290,7 @@
   },
   {
     "name": "Rosa",
+    "super_type": "other",
     "icon": "rosa.png",
     "combat": {
       "reach": 0.21667,
@@ -289,6 +303,7 @@
   },
   {
     "name": "Carl",
+    "super_type": "other",
     "icon": "carl.png",
     "combat": {
       "reach": 0.49352,
@@ -313,6 +328,7 @@
   },
   {
     "name": "8-Bit",
+    "super_type": "spawnable",
     "icon": "8bit.png",
     "combat": {
       "reach": 0.59259,
@@ -325,6 +341,7 @@
   },
   {
     "name": "Sandy",
+    "super_type": "other",
     "icon": "sandy.png",
     "combat": {
       "reach": 0.35556,
@@ -361,6 +378,7 @@
   },
   {
     "name": "Mr. P",
+    "super_type": "spawnable",
     "icon": "mrp.png",
     "combat": {
       "reach": 0.41481,
@@ -373,6 +391,7 @@
   },
   {
     "name": "Max",
+    "super_type": "other",
     "icon": "max.png",
     "combat": {
       "reach": 0.49352,
@@ -385,6 +404,7 @@
   },
   {
     "name": "Jacky",
+    "super_type": "other",
     "icon": "jacky.png",
     "combat": {
       "reach": 0.19722,
@@ -409,6 +429,7 @@
   },
   {
     "name": "Nani",
+    "super_type": "other",
     "icon": "nani.png",
     "combat": {
       "reach": 0.51296,
@@ -421,6 +442,7 @@
   },
   {
     "name": "Sprout",
+    "super_type": "other_target",
     "icon": "sprout.png",
     "combat": {
       "reach": 0.2963,
@@ -433,6 +455,7 @@
   },
   {
     "name": "Surge",
+    "super_type": "other_target",
     "icon": "surge.png",
     "combat": {
       "reach": 0.39444,
@@ -445,6 +468,7 @@
   },
   {
     "name": "Colette",
+    "super_type": "charge",
     "icon": "colette.png",
     "combat": {
       "reach": 0.51296,
@@ -469,6 +493,7 @@
   },
   {
     "name": "Lou",
+    "super_type": "other_target",
     "icon": "lou.png",
     "combat": {
       "reach": 0.55278,
@@ -493,6 +518,7 @@
   },
   {
     "name": "Edgar",
+    "super_type": "charge",
     "icon": "edgar.png",
     "combat": {
       "reach": 0.11852,
@@ -505,6 +531,7 @@
   },
   {
     "name": "Stu",
+    "super_type": "charge",
     "icon": "stu.png",
     "combat": {
       "reach": 0.4537,
@@ -553,6 +580,7 @@
   },
   {
     "name": "Buzz",
+    "super_type": "charge",
     "icon": "buzz.png",
     "combat": {
       "reach": 0.15741,
@@ -577,6 +605,7 @@
   },
   {
     "name": "Ash",
+    "super_type": "spawnable",
     "icon": "ash.png",
     "combat": {
       "reach": 0.27593,
@@ -601,6 +630,7 @@
   },
   {
     "name": "Lola",
+    "super_type": "spawnable",
     "icon": "lola.png",
     "combat": {
       "reach": 0.53333,
@@ -613,6 +643,7 @@
   },
   {
     "name": "Fang",
+    "super_type": "charge",
     "icon": "fang.png",
     "combat": {
       "reach": 0.15741,
@@ -625,6 +656,7 @@
   },
   {
     "name": "Eve",
+    "super_type": "spawnable",
     "icon": "eve.png",
     "combat": {
       "reach": 0.55278,
@@ -637,6 +669,7 @@
   },
   {
     "name": "Janet",
+    "super_type": "charge",
     "icon": "janet.png",
     "combat": {
       "reach": 0.23704,
@@ -649,6 +682,7 @@
   },
   {
     "name": "Bonnie",
+    "super_type": "charge",
     "icon": "bonnie.png",
     "combat": {
       "reach": 0.53333,
@@ -661,6 +695,7 @@
   },
   {
     "name": "Otis",
+    "super_type": "other_target",
     "icon": "otis.png",
     "combat": {
       "reach": 0.53333,
@@ -673,6 +708,7 @@
   },
   {
     "name": "Gus",
+    "super_type": "other",
     "icon": "gus.png",
     "combat": {
       "reach": 0.55278,
@@ -685,6 +721,7 @@
   },
   {
     "name": "Buster",
+    "super_type": "other",
     "icon": "buster.png",
     "combat": {
       "reach": 0.31574,
@@ -709,6 +746,7 @@
   },
   {
     "name": "Gray",
+    "super_type": "other_target",
     "icon": "gray.png",
     "combat": {
       "reach": 0.53333,
@@ -733,6 +771,7 @@
   },
   {
     "name": "R-T",
+    "super_type": "spawnable",
     "icon": "rt.png",
     "combat": {
       "reach": 0.59259,
@@ -745,6 +784,7 @@
   },
   {
     "name": "Willow",
+    "super_type": "other_target",
     "icon": "willow.png",
     "combat": {
       "reach": 0.43426,
@@ -769,6 +809,7 @@
   },
   {
     "name": "Hank",
+    "super_type": "other",
     "icon": "hank.png",
     "combat": {
       "reach": 0.62963,
@@ -781,6 +822,7 @@
   },
   {
     "name": "Cordelius",
+    "super_type": "other_target",
     "icon": "cordelius.png",
     "combat": {
       "reach": 0.31574,
@@ -793,6 +835,7 @@
   },
   {
     "name": "Doug",
+    "super_type": "other",
     "icon": "doug.png",
     "combat": {
       "reach": 0.19722,
@@ -829,6 +872,7 @@
   },
   {
     "name": "Charlie",
+    "super_type": "other_target",
     "icon": "charlie.png",
     "combat": {
       "reach": 0.49352,
@@ -841,6 +885,7 @@
   },
   {
     "name": "Mico",
+    "super_type": "other",
     "icon": "mico.png",
     "combat": {
       "reach": 0.23704,
@@ -865,6 +910,7 @@
   },
   {
     "name": "Melodie",
+    "super_type": "charge",
     "icon": "melodie.png",
     "combat": {
       "reach": 0.47407,
@@ -877,6 +923,7 @@
   },
   {
     "name": "Angelo",
+    "super_type": "other",
     "icon": "angelo.png",
     "combat": {
       "reach": 0.59259,
@@ -889,6 +936,7 @@
   },
   {
     "name": "Draco",
+    "super_type": "other",
     "icon": "draco.png",
     "combat": {
       "reach": 0.23704,
@@ -913,6 +961,7 @@
   },
   {
     "name": "Berry",
+    "super_type": "charge",
     "icon": "berry.png",
     "combat": {
       "reach": 0.375,
@@ -949,6 +998,7 @@
   },
   {
     "name": "Moe",
+    "super_type": "charge",
     "icon": "moe.png",
     "combat": {
       "reach": 0.2963,
@@ -961,6 +1011,7 @@
   },
   {
     "name": "Gene",
+    "super_type": "other_target",
     "icon": "gene.png",
     "combat": {
       "reach": 0.33519,
@@ -985,6 +1036,7 @@
   },
   {
     "name": "Juju",
+    "super_type": "spawnable",
     "icon": "juju.png",
     "combat": {
       "reach": 0.375,
@@ -997,6 +1049,7 @@
   },
   {
     "name": "Shade",
+    "super_type": "other",
     "icon": "shade.png",
     "combat": {
       "reach": 0.21667,
@@ -1009,6 +1062,7 @@
   },
   {
     "name": "Larry & Lawrie",
+    "super_type": "spawnable",
     "icon": "larrylawrie.png",
     "combat": {
       "reach": 0.43426,
@@ -1033,6 +1087,7 @@
   },
   {
     "name": "Ollie",
+    "super_type": "charge",
     "icon": "ollie.png",
     "combat": {
       "reach": 0.375,
@@ -1045,6 +1100,7 @@
   },
   {
     "name": "Meeple",
+    "super_type": "other_target",
     "icon": "meeple.png",
     "combat": {
       "reach": 0.4537,
@@ -1057,6 +1113,7 @@
   },
   {
     "name": "Finx",
+    "super_type": "other",
     "icon": "finx.png",
     "combat": {
       "reach": 0.49352,
@@ -1081,6 +1138,7 @@
   },
   {
     "name": "Alli",
+    "super_type": "other",
     "icon": "alli.png",
     "combat": {
       "reach": 0.17778,
@@ -1105,6 +1163,7 @@
   },
   {
     "name": "Jaeyong",
+    "super_type": "other",
     "icon": "jaeyong.png",
     "combat": {
       "reach": 0.49352,
@@ -1117,6 +1176,7 @@
   },
   {
     "name": "Trunk",
+    "super_type": "charge",
     "icon": "trunk.png",
     "combat": {
       "reach": 0.19722,
@@ -1153,6 +1213,7 @@
   },
   {
     "name": "Gigi",
+    "super_type": "charge",
     "icon": "gigi.png",
     "combat": {
       "reach": 0.13796,
@@ -1189,6 +1250,7 @@
   },
   {
     "name": "Sirius",
+    "super_type": "other",
     "icon": "sirius.png",
     "combat": {
       "reach": 0.43426,
@@ -1213,6 +1275,7 @@
   },
   {
     "name": "Damian",
+    "super_type": "charge",
     "icon": "damian.png",
     "combat": {
       "reach": 0.15741,
@@ -1225,6 +1288,7 @@
   },
   {
     "name": "Bolt",
+    "super_type": "other",
     "icon": "bolt.png",
     "combat": {
       "reach": 0.925,
@@ -1237,6 +1301,7 @@
   },
   {
     "name": "Starr Nova",
+    "super_type": "dash",
     "icon": "starrnova.png",
     "combat": {
       "reach": 0.33611,
@@ -1273,6 +1338,7 @@
   },
   {
     "name": "Cosmo",
+    "super_type": "other_target",
     "icon": "cosmo.png",
     "combat": {
       "reach": 0.53333,

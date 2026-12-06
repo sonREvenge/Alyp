@@ -38,6 +38,8 @@ class CombatControls:
         if not fresh():
             self.reset(touch)
             return "Input suspended"
+        if decision.script_actions is not None:
+            return self._script_actions(touch, decision, now, allowed, super_aim, fresh)
         if self.held_since is not None:
             if (
                 decision.ability != "attack"
@@ -114,6 +116,41 @@ class CombatControls:
             self.reset(touch)
             return "Input suspended"
         return ability
+
+    def _script_actions(self, touch, decision, now, allowed, super_aim, fresh):
+        result = "Moving" if decision.direction else "Waiting"
+        for action in decision.script_actions:
+            if not fresh():
+                self.reset(touch)
+                return "Input suspended"
+            if action == "release":
+                if self.held_since is not None:
+                    touch.release_attack()
+                    self.held_since = None
+                    self.last_hold = None
+                    result = "attack"
+            elif action == "hold":
+                if not touch.supports_hold:
+                    raise ValueError("This playstyle needs multitouch for charged attacks.")
+                if touch.hold(self.points["attack"], decision.aim or decision.direction or (0, -1)) is not False:
+                    self.held_since = self.held_since if self.held_since is not None else now
+                    self.last_hold = now
+                    result = "Charging attack"
+            else:
+                if action != "attack" and (action not in allowed or decision.target_label == "enemy_spawnable"):
+                    continue
+                if now < self.cooldowns.get(action, 0):
+                    continue
+                aim = decision.aim if action == "attack" else None
+                if action == "super" and callable(super_aim):
+                    aim = super_aim()
+                touch.tap(self.points[action], aim)
+                self.cooldowns[action] = now + (0.28 if action == "attack" else 0.8)
+                result = action
+        if not fresh():
+            self.reset(touch)
+            return "Input suspended"
+        return result
 
 
 def super_target(objects, terrain, ratio, entry, game_mode="auto"):

@@ -1048,11 +1048,33 @@ input::-webkit-search-cancel-button {
   object-fit: contain;
 }
 .sidebar-settings {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px;
   border-top: 1px solid var(--sidebar-border);
 }
-.sidebar-settings button {
-  width: 100%;
+.sidebar-settings .release-notice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 999px;
+  background: var(--sidebar-control-surface);
+  color: var(--sidebar-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sidebar-settings .release-notice:hover {
+  background: var(--sidebar-row-hover);
+  border-color: var(--sidebar-muted-foreground);
+}
+.sidebar-settings .release-notice:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .settings-page {
   display: flex;
@@ -1094,6 +1116,16 @@ input::-webkit-search-cancel-button {
   width: min(100%, 30rem);
   grid-template-columns: minmax(0, 1fr) auto;
 }
+.personalization-card {
+  min-width: 0;
+  container-type: inline-size;
+}
+.personalization-card .checkbox-label {
+  margin-top: 16px;
+}
+.personalization-card .display-name-form input {
+  width: 100%;
+}
 .settings-stack .display-name-form :is(label, [role="alert"]) {
   grid-column: 1 / -1;
 }
@@ -1101,6 +1133,14 @@ input::-webkit-search-cancel-button {
   grid-area: 2 / 2;
   height: 38px;
   margin: 0;
+}
+@container (max-width: 20rem) {
+  .personalization-card .display-name-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .personalization-card .display-name-form button {
+    grid-area: auto;
+  }
 }
 .device-settings {
   grid-template-columns: minmax(0, 1fr);

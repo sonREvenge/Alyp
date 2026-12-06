@@ -1,4 +1,5 @@
-import { Activity, Bug, FileSliders, Gamepad2, History, Monitor, PanelLeft, Settings, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Activity, ArrowUpRight, Bug, FileSliders, Gamepad2, History, Monitor, PanelLeft, Settings, Trophy } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import { SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem, sidebarMenuButtonVariants } from "../ui/Sidebar";
 
@@ -12,7 +13,26 @@ const pages = [
   ["debug", "Debug", Bug],
 ];
 
-export function AppSidebar({ page, navigate, toggle, showDancer }) {
+export function AppSidebar({ page, navigate, toggle, showDancer, background, onError }) {
+  const [release, setRelease] = useState(null);
+  useEffect(() => {
+    if (background) return;
+    let active = true;
+    async function check() {
+      try {
+        const tag = await window.alyp.request("checkRelease");
+        if (active) setRelease(tag);
+      } catch {
+        return;
+      }
+    }
+    check();
+    const timer = setInterval(check, 5 * 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [background]);
   function link(key, label, Icon) {
     const active = page === key || (key === "settings" && page === "calibration");
     return (
@@ -47,7 +67,17 @@ export function AppSidebar({ page, navigate, toggle, showDancer }) {
       <div className="sidebar-art" aria-hidden="true">
         {showDancer && <img src="shigure-ui-dance.gif" alt="" width="200" height="155" draggable={false} />}
       </div>
-      <div className="sidebar-settings">{link("settings", "Settings", Settings)}</div>
+      <div className="sidebar-settings">
+        {link("settings", "Settings", Settings)}
+        {release && (
+          <button type="button" className="release-notice"
+            title={`Open Alyp ${release} on GitHub`}
+            aria-label={`Update available: open Alyp ${release} on GitHub`}
+            onClick={() => window.alyp.request("openRelease").catch(onError)}>
+            Update <ArrowUpRight size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

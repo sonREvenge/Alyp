@@ -98,6 +98,10 @@ class DesktopSession:
             return [key for key, name in PROVIDERS.items() if name in installed]
         if command == "importPylaQueue":
             return import_pyla_queue(Path(request["path"]))
+        if command == "importPylaStyle":
+            from .pyla_style import read_style
+
+            return read_style(Path(request["path"]))
         if command == "importPylaHistory":
             with closing(history_db()) as db:
                 return import_pyla_history(db, Path(request["path"]))

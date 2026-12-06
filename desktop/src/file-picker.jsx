@@ -38,6 +38,7 @@ const selections = new Set([
   "export",
   "exportHistory",
   "importPylaHistory",
+  "importPylaStyle",
   "exportLogs",
 ]);
 

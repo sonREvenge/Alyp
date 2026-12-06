@@ -3,7 +3,7 @@ from typing import NamedTuple
 
 import cv2
 
-from .images import read_image
+from .images import pixel_digest, read_image
 from .resources import asset_folder
 
 
@@ -19,6 +19,7 @@ class MenuTemplates:
         self.rules = json.loads((self.folder / "rules.json").read_text())
         self.shape = None
         self.scaled = {}
+        self.scores = {}
         self.popup = None
 
     @staticmethod
@@ -59,9 +60,11 @@ class MenuTemplates:
         h, w = frame.shape[:2]
         if self.shape != (h, w):
             self.scaled.clear()
+            self.scores.clear()
             self.popup = None
             self.shape = h, w
         sx, sy = w / 1920, h / 1080
+        regions = {}
         for file, group, (x, y, width, height), label, tap in self.rules:
             if groups is not None and group not in groups:
                 continue
@@ -73,7 +76,16 @@ class MenuTemplates:
                 continue
             left, top = int(x * sx), int(y * sy)
             region = frame[top : top + int(height * sy), left : left + int(width * sx)]
-            score, _ = self.best_match(region, template)
+            bounds = x, y, width, height
+            if bounds not in regions:
+                regions[bounds] = pixel_digest(region)
+            digest = regions[bounds]
+            cached = self.scores.get(file)
+            if cached is None or cached[0] != digest:
+                score, _ = self.best_match(region, template)
+                self.scores[file] = digest, score
+            else:
+                score = cached[1]
             if score <= (0.90 if group == "result" and label.startswith("rank-") else 0.75):
                 continue
             point = (tap[0] / 1920, tap[1] / 1080) if tap else None

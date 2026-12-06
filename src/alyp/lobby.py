@@ -1,13 +1,12 @@
-import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
 
 import cv2
-import numpy as np
 
 from ._vision_native import connection_panel as connection_panel
 from ._vision_native import same_canvas
+from .images import pixel_digest
 from .resources import available_cpu_count
 from .settings import BRAWL_BALL, DEFAULT_TROPHY_REGION, DUO_SHOWDOWN, SOLO_SHOWDOWN, TRIO_SHOWDOWN
 
@@ -47,7 +46,7 @@ class Reader:
 
     def suspend(self, low_memory):
         if self.previous is not None:
-            self.signature = self.previous.shape, hashlib.sha256(self.previous).digest()
+            self.signature = self.previous.shape, pixel_digest(self.previous)
             self.previous = None
         if low_memory:
             self.engine = None
@@ -64,7 +63,7 @@ class Reader:
         if self.signature is not None:
             shape, digest = self.signature
             self.signature = None
-            if small.shape == shape and hashlib.sha256(np.ascontiguousarray(small)).digest() == digest:
+            if small.shape == shape and pixel_digest(small) == digest:
                 self.previous = small.copy() if small is image else small
                 return self.words
         from .ocr import INFERENCE_ERRORS, LobbyOCR

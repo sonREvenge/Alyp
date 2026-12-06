@@ -105,7 +105,7 @@ class Entry:
             for v in (self.matches, self.wins, self.trophies)
         ):
             raise ValueError("Targets must be nonnegative integers")
-        if self.style not in ("balanced", "support", "survive", "custom"):
+        if not isinstance(self.style, str) or (self.style not in ("balanced", "support", "survive", "custom") and not self.style.startswith("pyla:")):
             raise ValueError(f"Unknown playstyle {self.style}")
         if (
             type(self.manual_selection) is not bool
@@ -145,6 +145,7 @@ class Settings:
     resume_queue: bool = False
     player_tag: str = ""
     game_mode: str = "auto"
+    pyla_styles: dict = field(default_factory=dict)
     custom_priorities: tuple = CUSTOM_PRIORITIES
 
     def __post_init__(self):
@@ -155,6 +156,11 @@ class Settings:
         ):
             raise ValueError("Custom playstyle priorities must contain each action once")
         self.custom_priorities = tuple(self.custom_priorities)
+        if (not isinstance(self.pyla_styles, dict) or len(self.pyla_styles) > 32
+            or any(not isinstance(name, str) or not name.strip() or not name.isprintable()
+                   or name in ("__proto__", "prototype", "constructor") or len(name) > 80 or not isinstance(code, str)
+                   or not code.strip() or len(code.encode("utf8")) > 65536 for name, code in self.pyla_styles.items())):
+            raise ValueError("Invalid Pyla playstyle library")
         if self.game_mode not in GAME_MODES:
             raise ValueError("Unknown game mode")
         if not isinstance(self.player_tag, str):
@@ -240,6 +246,9 @@ class Settings:
             raise ValueError("Maximum frame age must be between 0.05 and 5 seconds")
         if not self.queue or any(not isinstance(e, Entry) for e in self.queue):
             raise ValueError("The queue must contain at least one brawler")
+        for entry in self.queue:
+            if entry.style.startswith("pyla:") and entry.style[5:] not in self.pyla_styles:
+                raise ValueError(f"Missing imported playstyle: {entry.style[5:]}")
         if self.combat_fps < 2 and any(e.hold_seconds for e in self.queue):
             raise ValueError("Charged attacks require at least 2 combat FPS")
         if any(not (e.matches or e.wins or e.trophies) for e in self.queue[:-1]):
@@ -265,6 +274,12 @@ class Settings:
             for p in self.controls.values()
         ):
             raise ValueError("Invalid control coordinates")
+
+
+    def playstyle_context(self, entry, frame):
+        if entry.style.startswith("pyla:"):
+            return self.pyla_styles[entry.style[5:]], entry, frame, self.controls
+        return None
 
 
 def load(path=None):

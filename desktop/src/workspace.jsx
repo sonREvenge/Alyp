@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { stringify } from "smol-toml";
 import { Button } from "../ui/Button";
 import { Dropdown } from "./dropdown";
@@ -324,28 +324,48 @@ const styles = [
   ],
   ["custom", "Custom", "Try movement actions in order. Holding position ends the list."],
 ];
-export function Playstyles({ parsed, setProfile, active }) {
+export function Playstyles({ parsed, setProfile, active, busy, task, importStyle }) {
   const { doc, error } = parsed;
   const queue = doc?.queue ?? [{}];
   const priorities = doc?.custom_priorities ?? customActions.map(([action]) => action);
   const holdIndex = priorities.indexOf("hold");
   return (
     <section className="page">
-      <h1>Playstyles</h1>
+      <div className="tools spread">
+        <h1>Playstyles</h1>
+        <Button variant="outline" disabled={active || busy || !!error} onClick={() => task(async () => {
+          const selected = await importStyle();
+          if (!selected) return;
+          const library = doc.pyla_styles ?? {};
+          if (Object.hasOwn(library, selected.name)) throw new Error("A playstyle with this name already exists.");
+          if (Object.keys(library).length >= 32) throw new Error("Remove a playstyle before importing another.");
+          const next = stringify({ ...doc, pyla_styles: { ...library, [selected.name]: selected.code } });
+          if (new TextEncoder().encode(next).length > 1024 * 1024) throw new Error("This profile is too large to save.");
+          setProfile(next);
+        })}>Import .pyla</Button>
+      </div>
       {error ? (
         <p role="alert">{error}</p>
       ) : (
         <>
           {active && <p role="status">Stop the session to change playstyles.</p>}
           <div className="playstyle-grid">
-            {styles.map(([key, title, description]) => {
+            {[...styles, ...Object.keys(doc.pyla_styles ?? {}).map(name => ['pyla:' + name, name])].map(([key, title, description]) => {
               const applied =
                 queue.length > 0 &&
                 queue.every((row) => (row.style ?? "balanced") === key);
               return (
                 <article className={key === "custom" ? "box custom-playstyle" : "box"} key={key}>
                   <h2>{title}</h2>
-                  <p>{description}</p>
+                  {description && <p>{description}</p>}
+                  {key.startsWith("pyla:") && (
+                    <Button variant="ghost" disabled={active || busy || queue.some(row => row.style === key)}
+                      title="Only unused playstyles can be removed" onClick={() => {
+                        const library = { ...doc.pyla_styles };
+                        delete library[title];
+                        setProfile(stringify({ ...doc, pyla_styles: library }));
+                      }}>Remove</Button>
+                  )}
                   {key === "custom" && (
                     <div className="fields">
                       {priorities.map((action, index) => (

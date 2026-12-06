@@ -1,5 +1,7 @@
+import sysconfig
+import os
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 tools_dir = Path(SPECPATH)
 ocr_data = collect_data_files(
@@ -9,9 +11,9 @@ ocr_data = collect_data_files(
 opencv_notices = collect_data_files("cv2", includes=["LICENSE.txt", "LICENSE-3RD-PARTY.txt"])
 analysis = Analysis(
     [str(tools_dir / "entry.py")],
-    binaries=collect_dynamic_libs("onnxruntime"),
+    binaries=[*collect_dynamic_libs("onnxruntime"), (str(Path(sysconfig.get_path("scripts")) / ("monty.exe" if os.name == "nt" else "monty")), ".")],
     datas=[*collect_data_files("alyp", subdir="assets"), *ocr_data, *opencv_notices],
-    hiddenimports=["alyp._navigation", "alyp._vision_native"],
+    hiddenimports=["alyp._navigation", "alyp._vision_native", *collect_submodules("pydantic_monty")],
     excludes=[
         "tkinter",
         "_tkinter",

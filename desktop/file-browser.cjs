@@ -12,6 +12,7 @@ const screenshotTypes = new Map([
 ]);
 
 const kinds = {
+  playstyle: { extensions: ["pyla"], description: "Pyla playstyle" },
   queue: {
     extensions: ["toml", "json"],
     description: "Alyp profile or Pyla queue",
@@ -41,6 +42,7 @@ const commands = {
     mode: "save",
     name: "capture.jpg",
   },
+  importPylaStyle: { title: "Import playstyle", kind: "playstyle", mode: "open" },
   importPylaHistory: { title: "Import Pyla history", kind: "csv", mode: "open" },
   exportHistory: {
     title: "Export match history",

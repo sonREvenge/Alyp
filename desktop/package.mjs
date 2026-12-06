@@ -18,6 +18,7 @@ try {
     "file-browser.cjs",
     "workspace-store.cjs",
     "roster.cjs",
+    "release-notice.cjs",
     "themes.cjs",
     "preload.cjs",
     "icon.ico",

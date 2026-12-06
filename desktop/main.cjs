@@ -2,6 +2,7 @@ const {
   app,
   BrowserWindow,
   ipcMain,
+  net,
   Notification,
   safeStorage,
   shell,
@@ -10,6 +11,8 @@ const { readFile } = require("node:fs/promises");
 const { mkdirSync, statSync } = require("node:fs");
 const path = require("node:path");
 const { Engine } = require("./engine.cjs");
+const { releaseNotice } = require("./release-notice.cjs");
+const releases = releaseNotice(app.getVersion(), (url, options) => net.fetch(url, options));
 const { FileBrowser, saveFile, screenshotTypes } = require("./file-browser.cjs");
 const { WorkspaceStore } = require("./workspace-store.cjs");
 const { palettes, themeOptions } = require("./themes.cjs");
@@ -170,6 +173,13 @@ async function calibration(file) {
 }
 async function dispatch(cmd, data) {
   switch (cmd) {
+    case "checkRelease":
+      return releases.check();
+    case "openRelease": {
+      const url = releases.url();
+      if (url) await shell.openExternal(url);
+      return;
+    }
     case "init": {
       const saved = await workspace.read(
         "profile", "name", "displayName", "theme", "sidebarDancer", "device", "deviceAddress", "pushKey", "pushRoster",
@@ -483,6 +493,7 @@ async function dispatch(cmd, data) {
       return true;
     }
     case "exportHistory":
+    case "importPylaStyle":
     case "importPylaHistory":
     case "exportLogs": {
       if (!data.path) return false;
@@ -637,10 +648,13 @@ async function finishClose(discard, fast = false) {
   finishing = true;
   clearTimeout(closeTimer);
   cancelRosterRequest();
-  if (win && !win.isDestroyed()) win.hide();
+  if (win && !win.isDestroyed()) {
+    if (fast) win.destroy();
+    else win.hide();
+  }
   const [saved, stopped] = await Promise.allSettled([
     workspace.close({ discard }),
-    engine.close({ grace: fast ? 3500 : undefined }),
+    engine.close({ grace: fast ? 2000 : undefined }),
   ]);
   if (saved.status === "rejected")
     console.error("Workspace could not be saved:", saved.reason);
