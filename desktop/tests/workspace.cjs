@@ -291,10 +291,10 @@ test(
         chartHistory.close();
       }
       await app.evaluate(() => globalThis.releaseTrophyRequest());
-      await chart.getByText("501 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "501 latest trophies", exact: true }).waitFor();
       const readingsChart = chart.getByRole("group", { name: /^Trophy chart/ });
       assert.match(
-        await readingsChart.locator(".chart-series").getAttribute("points"),
+        await readingsChart.locator(".chart-series").getAttribute("d"),
         /,.* /,
       );
       assert.ok(
@@ -320,7 +320,7 @@ test(
         ["501", "493"],
       );
       await selectOption(page, "Brawler trophy history", "Ziggy");
-      await chart.getByText("555 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "555 latest trophies", exact: true }).waitFor();
       const markers = readingsChart.locator(".chart-point");
       assert.deepEqual(await markers.evaluateAll(points => points.map(point => point.dataset.result)), ["draw", "win"]);
       assert.ok(await markers.evaluateAll(points => points.every(point =>
@@ -328,8 +328,23 @@ test(
       await readingsChart.press("Home");
       await chart.locator("output").getByText("Rank 3 (draw)", { exact: true }).waitFor();
       await selectOption(page, "Brawler trophy history", "Willow");
-      await chart.getByText("120 latest trophies").waitFor();
-      assert.equal(await chart.locator(".chart-point").count(), 120);
+      await chart.getByRole("heading", { name: "120 latest trophies", exact: true }).waitFor();
+      assert.equal(await chart.locator(".chart-point").count(), 0);
+      const scroller = chart.locator(".trophy-chart-scroll");
+      const visiblePlot = await scroller.boundingBox();
+      await page.mouse.move(visiblePlot.x + visiblePlot.width / 2, visiblePlot.y + 70);
+      const tooltipValue = chart.locator(".chart-tooltip strong");
+      const hovered = await tooltipValue.textContent();
+      await page.mouse.move(visiblePlot.x + visiblePlot.width * 0.75, visiblePlot.y + 70);
+      await page.waitForFunction(previous => {
+        const label = document.querySelector(".chart-tooltip strong");
+        return label && label.textContent !== previous;
+      }, hovered);
+      await readingsChart.press("Home");
+      await chart.locator("output").getByText("1 trophy", { exact: true }).waitFor();
+      assert.equal(await scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      await readingsChart.press("End");
+      await chart.locator("output").getByText("120 trophies", { exact: true }).waitFor();
       await chart.getByRole("button", { name: "Older matches" }).click();
       await chart.locator("tbody td:nth-child(2)").filter({ hasText: /^0$/ }).waitFor();
       assert.equal(await chart.locator("tbody tr").count(), 1);
@@ -345,7 +360,7 @@ test(
         liveHistory.close();
       }
       await chart.getByRole("button", { name: "Newer matches" }).click();
-      await chart.getByText("120 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "120 latest trophies", exact: true }).waitFor();
       assert.equal(await chart.locator("tbody tr").count(), 120);
       assert.ok(await chart.getByRole("button", { name: "Newer matches" }).isDisabled());
       assert.equal(await chart.getByRole("cell", { name: "135", exact: true }).count(), 0);
@@ -796,6 +811,7 @@ test(
         );
       extended.close();
       await page.getByRole("searchbox").fill("");
+      await page.getByRole("button", { name: "Filters", exact: true }).click();
       await page.getByLabel("To (UTC)", { exact: true }).fill("2025-01-01");
       await page.getByText("61 matches").waitFor();
       await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -1005,12 +1021,12 @@ test(
         has: page.getByRole("heading", { name, exact: true }),
       });
       for (const name of ["Support", "Survival", "Custom"]) {
-        const button = playstyle(name).getByRole("button", { name: "Apply to queue", exact: true });
+        const button = playstyle(name).getByRole("button", { name: "Set as default", exact: true });
         assert.equal(await button.isEnabled(), true, name);
       }
       assert.equal(
         await playstyle("Balanced")
-          .getByRole("button", { name: "Applied to queue", exact: true })
+          .getByRole("button", { name: "Default playstyle", exact: true })
           .isDisabled(),
         true,
       );
@@ -1403,22 +1419,12 @@ test(
         .getByText("3 of 4 owned brawlers below 501 trophies.")
         .waitFor();
       await page.getByLabel("Trophy target per brawler").fill("500");
-      assert.equal(
-        await page.locator(".push-order").evaluate((field) => {
-          const list = field.nextElementSibling.getBoundingClientRect();
-          const select = field
-            .querySelector('[role="combobox"]')
-            .getBoundingClientRect();
-          return (
-            list.top - select.bottom >= 12 &&
-            Math.abs(list.left - select.left) < 1
-          );
-        }),
-        true,
-      );
+      const sortBounds = await page.getByRole("combobox", { name: "Trophy run order" }).boundingBox();
+      const rosterBounds = await page.getByRole("list", { name: "Brawlers in run order" }).boundingBox();
+      assert.ok(sortBounds && rosterBounds && rosterBounds.y >= sortBounds.y + sortBounds.height + 12);
       assert.deepEqual(
         await page
-          .locator(".push-roster li span:first-child")
+          .locator(".push-roster .push-brawler")
           .allTextContents(),
         ["NITA", "HANK"],
       );
@@ -1428,7 +1434,7 @@ test(
       await selectOption(page, "Trophy run order", "Lowest trophies first");
       assert.deepEqual(
         await page
-          .locator(".push-roster li span:first-child")
+          .locator(".push-roster .push-brawler")
           .allTextContents(),
         ["HANK", "NITA"],
       );
@@ -1807,9 +1813,12 @@ test(
       await page.getByText("Latest game frame", { exact: true }).waitFor();
       await page.getByText(/^(?:1[4-9]|2\d) FPS preview$/).waitFor();
       await page.getByText("40 FPS capture", { exact: true }).waitFor();
-      assert.equal(await page.getByText("164 ms last menu read", { exact: true }).count(), 0);
+      const menuRead = page.locator("#debug-timings div")
+        .filter({ has: page.getByText("Last menu read", { exact: true }) })
+        .getByText("164 ms", { exact: true });
+      assert.equal(await menuRead.count(), 0);
       await page.getByRole("button", { name: "Frame details" }).click();
-      await page.getByText("164 ms last menu read", { exact: true }).waitFor();
+      await menuRead.waitFor();
       await page.getByText("1280 × 720", { exact: true }).waitFor();
       await page.getByText("20 FPS decisions", { exact: true }).waitFor();
       assert.ok(await page.locator(".debug-metrics").evaluate((footer) =>
@@ -1895,7 +1904,7 @@ test(
       await page.getByRole("status")
         .filter({ hasText: "Waiting for the selected Android device" }).waitFor();
       assert.equal(await page.getByText(/12 ms/).count(), 0);
-      assert.equal(await page.getByText("164 ms last menu read", { exact: true }).count(), 0);
+      assert.equal(await menuRead.count(), 0);
       await app.evaluate(async () => {
         const deadline = performance.now() + 5000;
         while (globalThis.reconnectPollTimes.length < 2 && performance.now() < deadline)

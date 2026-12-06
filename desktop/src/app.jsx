@@ -41,13 +41,14 @@ import { Dialog } from "../ui/Dialog";
 
 import { Integrations } from "./integrations";
 import { TrophyPush } from "./trophy-push";
-import { QueueDock, playstyleNames } from "./queue-dock";
+import { QueueDock } from "./queue-dock";
+import { entryStyle, styleName } from "./playstyle-rules";
 import { brawlersByKey } from "./brawler-catalog";
 import { DashboardGreeting, DisplayNameForm, Welcome } from "./display-name";
 import { playerTag, queueMoveLimit, reorderByTrophies, rosterKey, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
 const defaultProfile =
-  '[[queue]]\nbrawler = ""\nmatches = 0\nstyle = "balanced"\n';
+  'default_playstyle = "balanced"\n\n[[queue]]\nbrawler = ""\nmatches = 0\n';
 const sessionLabels = new Map([
   ["starting", "Starting"],
   ["menu", "In menus"],
@@ -518,7 +519,7 @@ function App() {
     ? gameModes.find(([mode]) => mode === status.game_mode)?.[1]
     : null;
   const playstyle = queueEntry
-    ? (queueEntry.style?.startsWith("pyla:") ? queueEntry.style.slice(5) : playstyleNames.get(queueEntry.style) ?? "Balanced")
+    ? styleName(entryStyle(status.active && status.queue ? null : parsed.doc, queueEntry))
     : null;
   const portrait = queueEntry?.brawler && brawlersByKey.get(rosterKey(queueEntry.brawler))?.icon;
   const phaseLabel = status.active ? sessionLabels.get(status.phase) : null;
@@ -709,7 +710,7 @@ function App() {
         aria-busy={busy || quitting}
         inert={quitting}
       >
-        {sidebar && <AppSidebar page={page} navigate={go} toggle={sidebarToggle} background={background} onError={failure} showDancer={sidebarDancer && !background} />}
+        {sidebar && <AppSidebar page={page === "roster" ? "playstyles" : page} navigate={go} toggle={sidebarToggle} background={background} onError={failure} showDancer={sidebarDancer && !background} />}
         <main
           className="workspace"
           data-page={page}
@@ -1064,8 +1065,12 @@ function App() {
                 )}
               </SettingsContent>
             </section>
+          ) : page === "roster" ? (
+            <TrophyPush key="roster" request={api} parsed={parsed} rosterOnly
+              onBack={() => go("playstyles")} onRoster={snapshot => { setRoster(snapshot); go("playstyles"); }} />
           ) : page === "push" ? (
             <TrophyPush
+              key="push"
               request={api}
               onRoster={setRoster}
               parsed={parsed}
@@ -1078,7 +1083,7 @@ function App() {
               active={status.active}
             />
           ) : page === "playstyles" ? (
-            <Playstyles importStyle={() => api("importPylaStyle")} task={task} busy={busy} parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
+            <Playstyles stats={stats} openRoster={() => go("roster")} importStyle={() => api("importPylaStyle")} task={task} busy={busy} parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
           ) : page === "logs" ? (
             <Logs
               request={api}

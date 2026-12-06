@@ -364,7 +364,7 @@ async function dispatch(cmd, data) {
       const tag = playerTag(data.tag);
       try {
         if (!validTag(tag)) throw Error("Enter a valid player tag.");
-        if (!validGoal(goal)) throw Error("Enter a positive trophy goal.");
+        if (goal !== undefined && !validGoal(goal)) throw Error("Enter a positive trophy goal.");
         const token = data.token || readPushKey((await workspace.read("pushKey")).pushKey);
         signal.throwIfAborted();
         if (typeof token !== "string" || !/^[A-Za-z0-9._-]{1,4096}$/.test(token))
@@ -392,7 +392,7 @@ async function dispatch(cmd, data) {
         const persistentKey = data.token && canProtectKey() ? protectKey(token) : "";
         workspace.stage({
           pushTag: tag,
-          pushGoal: String(goal),
+          ...(goal !== undefined ? { pushGoal: String(goal) } : {}),
           pushRoster: JSON.stringify(snapshot),
           ...(data.token ? { pushKey: persistentKey } : {}),
         });

@@ -16,13 +16,6 @@ import { Dialog } from "../ui/Dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/Popover";
 import { useScrollEdges } from "./scroll-edges";
 
-export const playstyleNames = new Map([
-  ["balanced", "Balanced"],
-  ["support", "Support"],
-  ["survive", "Survival"],
-  ["custom", "Custom"],
-]);
-
 function revealEntry(viewport, entry) {
   const view = viewport.getBoundingClientRect();
   const card = entry.getBoundingClientRect();

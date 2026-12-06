@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useLayoutEffect, useState } from "react";
-import { ArrowDownToLine, Search } from "lucide-react";
+import { ArrowDownToLine, ChevronLeft, ChevronRight, CircleAlert, Download, FolderOpen, ListFilter, Monitor, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
 import { Dropdown } from "./dropdown";
 import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
@@ -48,6 +49,11 @@ export function Logs({
   const consoleRef = React.useRef(null);
   const pageEdge = React.useRef(null);
   const hasFilters = Boolean(search || level !== "all");
+  function clearSearch() {
+    setSearch("");
+    setPages([]);
+    searchField.current?.focus();
+  }
   useEffect(() => {
     if (minimized) return;
     let current = true;
@@ -117,6 +123,16 @@ export function Logs({
     if (follow && viewport && !loading) viewport.scrollTop = viewport.scrollHeight;
   }, [follow, rows, loading]);
 
+  useLayoutEffect(() => {
+    const viewport = consoleRef.current;
+    if (!follow || !viewport) return;
+    const observer = new ResizeObserver(() => {
+      viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [follow]);
+
   function changePage(next, edge) {
     pageEdge.current = edge;
     setFollow(false);
@@ -127,31 +143,24 @@ export function Logs({
   const emptyLog = !active && !hasFilters && !pages.length && !rows.length && !loading && !error;
   return (
     <section className="page logs-page">
-      <div className="tools spread">
+      <header className="logs-heading">
         <h1>Logs</h1>
         <div className="tools">
-          <Button variant="outline" disabled={busy} onClick={openRecordings}>
-            Recordings folder
+          <Button variant="ghost-muted" disabled={busy} onClick={openRecordings}>
+            <FolderOpen aria-hidden="true" /> Recordings folder
           </Button>
           {!emptyLog && <Button variant="outline" disabled={busy} onClick={exportLogs}>
-            Export logs
+            <Download aria-hidden="true" /> Export logs
           </Button>}
-          <Button
-            variant="outline"
-            disabled={loading}
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            Refresh
-          </Button>
         </div>
-      </div>
+      </header>
       <div className="console-filters">
-        <label className="console-search">
-          <span className="sr-only">Search events</span>
+        <div className="console-search">
           <Search size={15} aria-hidden="true" />
           <input
             ref={searchField}
             type="search"
+            aria-label="Search events"
             value={search}
             placeholder="Search events"
             maxLength={200}
@@ -160,39 +169,39 @@ export function Logs({
               setSearch(e.target.value);
             }}
           />
-        </label>
-        <label htmlFor="log-level">
-          <span className="sr-only">Level</span>
-          <Dropdown
-            id="log-level"
-            label="Level"
-            value={level}
-            onChange={(value) => {
-              setPages([]);
-              setLevel(value);
-            }}
-            options={[
-              ["all", "All levels"],
-              ["info", "Info"],
-              ["error", "Errors"],
-            ]}
-          />
-        </label>
+          {search && <IconButton icon={X} label="Clear search" onClick={clearSearch} />}
+        </div>
+        <Dropdown
+          label="Level"
+          icon={ListFilter}
+          value={level}
+          onChange={(value) => {
+            setPages([]);
+            setLevel(value);
+          }}
+          options={[
+            ["all", "All levels"],
+            ["info", "Info"],
+            ["error", "Errors"],
+          ]}
+        />
+        <IconButton icon={RefreshCw} label="Refresh" disabled={loading}
+          onClick={() => setRefresh((value) => value + 1)} />
       </div>
       {error && rows.length > 0 && <p role="alert">{error}</p>}
       {recording && (
-        <div className="box" role="status">
-          {recording.saved
+        <div className="log-recording" role="status">
+          <strong>{recording.saved
             ? "Diagnostic recording saved"
             : recording.error
               ? "Recording failed. " + recording.error
               : recording.active
                 ? "Recording diagnostic trace"
-                : "Diagnostic recording stopped"}
+                : "Diagnostic recording stopped"}</strong>
+          <span>{(recording.bytes / 1024 / 1024).toFixed(1)} MB</span>
           {recording.saved && recording.error && (
             <p role="alert">{recording.error}</p>
           )}
-          <p>{(recording.bytes / 1024 / 1024).toFixed(1)} MB</p>
           {recording.limit_reached && <p>{recording.limit_kind === "entries"
             ? "Archive entry limit reached" : "Recording size limit reached"}</p>}
           {recording.saved && recording.frames_written === 0 && (
@@ -213,45 +222,6 @@ export function Logs({
         </p>
       )}
       <div className="log-console">
-        <div className="console-bar tools spread">
-          <h2>{live ? "Live events" : active ? "Paused view" : "Saved events"}</h2>
-          <div className="tools">
-            {older !== null && (
-              <Button
-                variant="ghost-muted"
-                size="sm"
-                disabled={loading}
-                onClick={() => changePage(
-                  pages.length ? [...pages, older] : [rows[0][6] + 1, older],
-                  "bottom",
-                )}
-              >
-                Older
-              </Button>
-            )}
-            {pages.length > 1 && (
-              <Button
-                variant="ghost-muted"
-                size="sm"
-                disabled={loading}
-                onClick={() => changePage(pages.slice(0, -1), "top")}
-              >
-                Newer
-              </Button>
-            )}
-            {!emptyLog && <Button
-              variant="ghost-muted"
-              size="sm"
-              aria-pressed={follow}
-              onClick={() => {
-                setPages([]);
-                setFollow((value) => !value);
-              }}
-            >
-              <ArrowDownToLine aria-hidden="true" /> Follow latest
-            </Button>}
-          </div>
-        </div>
         <div
           ref={consoleRef}
           className="console-viewport"
@@ -282,10 +252,8 @@ export function Logs({
                     variant="ghost-muted"
                     size="sm"
                     onClick={() => {
-                      setSearch("");
+                      clearSearch();
                       setLevel("all");
-                      setPages([]);
-                      searchField.current?.focus();
                     }}
                   >
                     Clear filters
@@ -298,15 +266,58 @@ export function Logs({
                 : "No session events recorded."}
             </PanelState>
           ) : (
-            <ConsoleSessions rows={rows} />
+            <ConsoleSessions rows={rows} search={search.trim()} />
           )}
         </div>
+        <footer className="console-bar">
+          <h2>{live ? "Live events" : active ? "Paused view" : "Saved events"}</h2>
+          <div className="tools">
+            {older !== null && (
+              <Button
+                variant="ghost-muted"
+                size="sm"
+                disabled={loading}
+                onClick={() => changePage(
+                  pages.length ? [...pages, older] : [rows[0][6] + 1, older],
+                  "bottom",
+                )}
+              >
+                <ChevronLeft aria-hidden="true" /> Older
+              </Button>
+            )}
+            {pages.length > 1 && (
+              <Button
+                variant="ghost-muted"
+                size="sm"
+                disabled={loading}
+                onClick={() => changePage(pages.slice(0, -1), "top")}
+              >
+                Newer <ChevronRight aria-hidden="true" />
+              </Button>
+            )}
+            {!emptyLog && <Button
+              variant="ghost-muted"
+              size="sm"
+              aria-pressed={follow}
+              onClick={() => {
+                setPages([]);
+                setFollow((value) => !value);
+              }}
+            >
+              <ArrowDownToLine aria-hidden="true" /> Follow latest
+            </Button>}
+          </div>
+        </footer>
       </div>
     </section>
   );
 }
 
-const ConsoleSessions = React.memo(function ConsoleSessions({ rows }) {
+const ConsoleSessions = React.memo(function ConsoleSessions({ rows, search }) {
+  const highlight = React.useMemo(
+    () => search ? new RegExp("(" + RegExp.escape(search) + ")", "iu") : null,
+    [search],
+  );
   const sessions = [];
   for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index];
@@ -334,7 +345,7 @@ const ConsoleSessions = React.memo(function ConsoleSessions({ rows }) {
       {sessions.map((session, i) => (
         <section key={session.key + i} className="console-session">
           <header>
-            <span>{session.serial || "Unknown device"}</span>
+            <span><Monitor size={14} aria-hidden="true" />{session.serial || "Unknown device"}</span>
             <time dateTime={session.time} title="First event shown">
               {session.label}
             </time>
@@ -344,7 +355,7 @@ const ConsoleSessions = React.memo(function ConsoleSessions({ rows }) {
               ({ row: [time, , , severity, message, , id], stamp }, index) => (
                 <ConsoleLine
                   key={id ?? time + ":" + index}
-                  {...{ time, severity, message, stamp }}
+                  {...{ time, severity, message, stamp, highlight }}
                 />
               ),
             )}
@@ -360,6 +371,7 @@ const ConsoleLine = React.memo(function ConsoleLine({
   severity,
   message,
   stamp,
+  highlight,
 }) {
   return (
     <li data-level={severity}>
@@ -368,9 +380,11 @@ const ConsoleLine = React.memo(function ConsoleLine({
       </time>
       <span className="console-message">
         {severity === "error" && (
-          <span className="sr-only" role="img" aria-label="Error" />
+          <CircleAlert className="log-error-icon" size={14} role="img" aria-label="Error" />
         )}
-        {message}
+        {highlight ? message.split(highlight).map((part, index) =>
+          index % 2 ? <mark key={index}>{part}</mark> : part
+        ) : message}
       </span>
     </li>
   );

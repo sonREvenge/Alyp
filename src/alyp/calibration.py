@@ -36,7 +36,13 @@ def calibrated(settings, points):
 
 
 def save(settings, path=None):
-    profile = tomli_w.dumps(asdict(settings))
+    data = asdict(settings)
+    if settings.default_playstyle is None:
+        del data["default_playstyle"], data["brawler_playstyles"]
+    else:
+        for row in data["queue"]:
+            del row["style"]
+    profile = tomli_w.dumps(data)
     if path is not None:
         with output_file(path) as temporary:
             temporary.write_bytes(profile.encode("utf8"))

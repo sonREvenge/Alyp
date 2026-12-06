@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Dropdown } from "./dropdown";
@@ -8,7 +8,7 @@ import { recordedTime } from "./history-time";
 import { matchResult } from "./history-result";
 
 const height = 210;
-const left = 34;
+const left = 52;
 const top = 26;
 const bottom = height - top;
 const dateLabel = new Intl.DateTimeFormat("en", {
@@ -20,28 +20,29 @@ const dateLabel = new Intl.DateTimeFormat("en", {
   timeZoneName: "short",
 });
 
-function chartGeometry(points, overview) {
-  const width = overview ? 640 : Math.max(640, (points.length - 1) * 64);
-  const right = width - 40;
+function chartGeometry(points, width) {
+  const right = width - 12;
   let min = points[0][2];
   let max = min;
   for (const [, , value] of points) {
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
+  const targetStep = Math.max(1, (max - min) / 4, max * Number.EPSILON);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const tickStep = [1, 2, 5, 10].find(unit => unit * magnitude >= targetStep) * magnitude;
+  const low = min === max ? Math.max(0, min - 2 * tickStep) : Math.floor(min / tickStep) * tickStep;
+  const high = min === max ? low + 4 * tickStep : Math.ceil(max / tickStep) * tickStep;
+  const scaleY = value => bottom - (bottom - top) * (value - low) / (high - low);
+  const ticks = Array.from({ length: Math.round((high - low) / tickStep) + 1 }, (_, i) => low + i * tickStep);
   const step = (right - left) / (points.length - 1);
   const position = (index) => ({
     x: left + index * step,
-    y: min === max ? (top + bottom) / 2 : bottom - (bottom - top) * (points[index][2] - min) / (max - min),
+    y: scaleY(points[index][2]),
   });
   const last = points.length - 1;
-  const coordinates = [];
-  function append(index) {
-    const { x, y } = position(index);
-    coordinates.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  append(0);
-  const bucketSize = overview ? Math.max(1, Math.ceil(1 / step)) : 1;
+  const indices = [0];
+  const bucketSize = Math.max(1, Math.ceil(1 / step));
   for (let first = 1; first < last; first += bucketSize) {
     const end = Math.min(last, first + bucketSize);
     let low = first, high = first;
@@ -49,38 +50,114 @@ function chartGeometry(points, overview) {
       if (points[i][2] < points[low][2]) low = i;
       if (points[i][2] > points[high][2]) high = i;
     }
-    append(Math.min(low, high));
-    if (low !== high) append(Math.max(low, high));
+    indices.push(Math.min(low, high));
+    if (low !== high) indices.push(Math.max(low, high));
   }
-  append(last);
-  const markers = (overview ? [0, last] : points.map((_, index) => index)).map(index => {
+  indices.push(last);
+  const coords = indices.map(position);
+  const slopes = coords.slice(1).map((b, i) => (b.y - coords[i].y) / (b.x - coords[i].x));
+  const tangent = i => {
+    const a = slopes[i - 1] ?? slopes[i];
+    const b = slopes[i] ?? a;
+    return a * b > 0 ? 2 * a * b / (a + b) : 0;
+  };
+  const pair = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
+  let line = "M" + pair(coords[0].x, coords[0].y);
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1], b = coords[i];
+    const third = (b.x - a.x) / 3;
+    line += ` C${pair(a.x + third, a.y + third * tangent(i - 1))} ${pair(b.x - third, b.y - third * tangent(i))} ${pair(b.x, b.y)}`;
+  }
+  const markers = (points.length <= 6 ? indices : []).map(index => {
     const { x, y } = position(index);
     const { outcome } = matchResult(points[index][5]);
     return <circle key={index} className="chart-point" data-result={outcome}
-      cx={x} cy={y} r={index === last ? 5 : 3} />;
+      cx={x} cy={y} r="3" />;
   });
-  return { width, right, min, max, step, position, line: coordinates.join(" "), latest: position(last), markers };
+  return { right, ticks, scaleY, step, position, line, markers };
 }
 
-function TrophyChart({ points, allBrawlers, overview }) {
+function TrophyChart({ points, allBrawlers }) {
+  const [width, setWidth] = useState(640);
   const [active, setActive] = useState(null);
   const scroll = useRef(null);
   const svg = useRef(null);
+  const tooltip = useRef(null);
+  const pointer = useRef(null);
+  const guide = useRef(null);
+  const keyboardIndex = useRef(null);
   const gradient = useId();
-  const { width, right, min, max, step, position, line, latest, markers } = useMemo(
-    () => chartGeometry(points, overview), [points, overview],
+  const { right, ticks, scaleY, step, position, line, markers } = useMemo(
+    () => chartGeometry(points, width), [points, width],
   );
   const selected = active === null || active >= points.length ? null : position(active);
+  const dates = useMemo(() => {
+    const first = points[0][0], last = points.at(-1)[0];
+    const middle = points[Math.floor(points.length / 2)][0];
+    return width >= 550 && middle !== first && middle !== last ? [first, middle, last] : [first, last];
+  }, [points, width]);
 
   useLayoutEffect(() => {
-    scroll.current.scrollLeft = overview ? 0 : scroll.current.scrollWidth;
-  }, [points, overview]);
+    const plot = scroll.current;
+    const measure = () => setWidth(Math.max(left + 16, plot.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(plot);
+    return () => observer.disconnect();
+  }, []);
+
+  const placeInspector = useCallback(() => {
+    const viewport = scroll.current;
+    const transform = svg.current?.getScreenCTM();
+    if (!viewport || !transform) return;
+    const bounds = viewport.getBoundingClientRect();
+    let anchor = pointer.current;
+    let plotX;
+    if (anchor) {
+      if (anchor.x < bounds.left || anchor.x > bounds.left + viewport.clientWidth ||
+          anchor.y < bounds.top || anchor.y > bounds.top + viewport.clientHeight) {
+        pointer.current = null;
+        setActive(null);
+        return;
+      }
+      const local = anchor.matrixTransform(transform.inverse());
+      plotX = Math.max(left, Math.min(right, local.x));
+      setActive(Math.round((plotX - left) / step));
+    } else if (keyboardIndex.current !== null) {
+      const point = position(keyboardIndex.current);
+      plotX = point.x;
+      anchor = new DOMPoint(point.x, point.y).matrixTransform(transform);
+    } else return;
+    if (guide.current) {
+      guide.current.setAttribute("x1", plotX);
+      guide.current.setAttribute("x2", plotX);
+    }
+    const card = tooltip.current;
+    if (!card) return;
+    const fit = (coordinate, size, extent) => {
+      const near = coordinate + 12;
+      const preferred = near + size <= extent ? near : coordinate - size - 12;
+      return Math.max(0, Math.min(extent - size, preferred));
+    };
+    const x = fit(anchor.x - bounds.left, card.offsetWidth, viewport.clientWidth);
+    const y = fit(anchor.y - bounds.top, card.offsetHeight, viewport.clientHeight);
+    card.style.transform = `translate(${x}px, ${y}px)`;
+  }, [position, right, step]);
+
+  useLayoutEffect(() => {
+    if (active !== null) placeInspector();
+  }, [active, placeInspector]);
 
   function inspect(event) {
-    const transform = event.currentTarget.getScreenCTM();
-    if (!transform) return;
-    const { x } = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
-    setActive(Math.max(0, Math.min(points.length - 1, Math.round((x - left) / step))));
+    keyboardIndex.current = null;
+    pointer.current = new DOMPoint(event.clientX, event.clientY);
+    placeInspector();
+  }
+
+  function dismiss() {
+    pointer.current = null;
+    keyboardIndex.current = null;
+    setActive(null);
   }
 
   function move(event) {
@@ -92,12 +169,10 @@ function TrophyChart({ points, allBrawlers, overview }) {
       : event.key === "End" ? last
       : event.key === "ArrowLeft" ? Math.max(0, current - 1)
       : Math.min(last, current + 1);
+    pointer.current = null;
+    keyboardIndex.current = index;
     setActive(index);
-    const offset = position(index).x / width * svg.current.clientWidth;
-    const viewport = scroll.current;
-    if (offset < viewport.scrollLeft || offset > viewport.scrollLeft + viewport.clientWidth) {
-      viewport.scrollLeft = offset - viewport.clientWidth / 2;
-    }
+    placeInspector();
   }
 
   return (
@@ -106,54 +181,56 @@ function TrophyChart({ points, allBrawlers, overview }) {
       role="group"
       tabIndex={0}
       aria-label="Trophy chart. Use the arrow keys to inspect matches."
-      onPointerLeave={() => setActive(null)}
       onKeyDown={move}
-      onBlur={() => setActive(null)}
+      onBlur={dismiss}
     >
-      <div className="trophy-chart-scroll" data-overview={overview} ref={scroll}>
+      <div className="trophy-chart-scroll" ref={scroll}>
         <svg ref={svg} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-          aria-hidden="true" onPointerMove={inspect}>
+          aria-hidden="true" onPointerMove={inspect} onPointerDown={inspect}
+          onPointerLeave={() => { if (pointer.current) dismiss(); }} onPointerCancel={dismiss}>
           <defs>
             <linearGradient id={gradient} x2="0%" y2="100%">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0.015" />
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.15" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0.035" />
             </linearGradient>
           </defs>
           <g className="chart-axis">
-            <line x1={left} x2={left} y1={top} y2={bottom} />
-            <line x1={left} x2={right} y1={bottom} y2={bottom} />
-            {min !== max && <>
-              <text x={left} y={18}>{max.toLocaleString("en")}</text>
-              <text x={left} y={height - 7}>{min.toLocaleString("en")}</text>
-            </>}
-            <text x={latest.x} y={Math.max(18, latest.y - 14)} textAnchor="middle">
-              {points.at(-1)[2].toLocaleString("en")}
-            </text>
+            {ticks.map(value => (
+              <g key={value}>
+                <line x1={left} x2={right} y1={scaleY(value)} y2={scaleY(value)} />
+                <text x={left - 8} y={scaleY(value)} dy=".35em" textAnchor="end">
+                  {value.toLocaleString("en", { notation: value >= 100000 ? "compact" : "standard" })}
+                </text>
+              </g>
+            ))}
           </g>
-          <polygon points={`${left},${bottom} ${line} ${right},${bottom}`} fill={`url(#${gradient})`} />
-          <polyline className="chart-series" points={line} fill="none" stroke="currentColor"
-            strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+          <path d={`${line} L${right},${bottom} L${left},${bottom} Z`} fill={`url(#${gradient})`} />
+          <path className="chart-series" d={line} fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           {markers}
           {selected && (
             <g className="chart-crosshair">
-              <line x1={selected.x} x2={selected.x} y1={top} y2={bottom} />
+              <line ref={guide} y1={top} y2={bottom} />
               <circle cx={selected.x} cy={selected.y} r="5" />
             </g>
           )}
         </svg>
       </div>
       <div className="chart-dates">
-        <time dateTime={points[0][0]}>{dateLabel.format(Date.parse(points[0][0]))}</time>
-        <time dateTime={points.at(-1)[0]}>{dateLabel.format(Date.parse(points.at(-1)[0]))}</time>
+        {dates.map((date, index) => <time key={index} dateTime={date}>{dateLabel.format(Date.parse(date))}</time>)}
       </div>
       {selected && (
-        <output className="chart-tooltip">
+        <output className="chart-tooltip" ref={tooltip} aria-live={pointer.current ? "off" : "polite"}>
           <time dateTime={points[active][0]}>{dateLabel.format(Date.parse(points[active][0]))}</time>
           <strong>
-            {points[active][2].toLocaleString("en")} {allBrawlers ? "tracked trophies" : "trophies"}
+            {points[active][2].toLocaleString("en")} {allBrawlers && "tracked "}{points[active][2] === 1 ? "trophy" : "trophies"}
           </strong>
-          <span>{matchResult(points[active][5]).label}</span>
-          <span>{points[active][4] > 0 ? "+" : ""}{points[active][4]} trophies in this match</span>
+          <span className="chart-match-change">
+            <span>{matchResult(points[active][5]).label}</span>
+            <b aria-label={`${points[active][4]} trophies in this match`}>
+              {points[active][4] > 0 ? "+" : ""}{points[active][4]}
+            </b>
+          </span>
         </output>
       )}
     </div>
@@ -165,7 +242,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
   const [name, setName] = useState(null);
   const [data, setData] = useState(null);
   const [series, setSeries] = useState([]);
-  const [overview, setOverview] = useState(false);
+  const [range, setRange] = useState("page");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -194,8 +271,28 @@ export function TrophyHistory({ request, initialAccount, close }) {
       current = false;
     };
   }, [name, account, through, snapshot, request, attempt]);
-  const latest = series.at(-1)?.[2];
-  const chartPoints = overview ? series : data?.points ?? [];
+  const chartPoints = useMemo(() => {
+    if (range === "page") return data?.points ?? [];
+    if (range === "all" || !series.length) return series;
+    const cutoff = Date.parse(series.at(-1)[0]) - Number(range) * 86400000;
+    let start = 0, end = series.length;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (Date.parse(series[middle][0]) < cutoff) start = middle + 1;
+      else end = middle;
+    }
+    return series.slice(start);
+  }, [range, series, data?.points]);
+  const span = series.length ? Date.parse(series.at(-1)[0]) - Date.parse(series[0][0]) : 0;
+  const pagedChart = series.length > (data?.points.length ?? 0);
+  const selectedRange = range === "page" && !pagedChart ? "all" : range;
+  const ranges = [
+    ...(pagedChart ? [["page", hasNewerPage ? "This page" : "Recent"]] : []),
+    ...[7, 30].filter(days => span > days * 86400000).map(days => [String(days), days + " days"]),
+    ["all", "All"],
+  ];
+  const latest = chartPoints.at(-1)?.[2];
+  const net = useMemo(() => chartPoints.reduce((total, point) => total + point[4], 0), [chartPoints]);
   const allBrawlers = data?.selected === "";
   const accounts = data ? [...new Set([...data.accounts, data.account])] : [];
   return (
@@ -211,6 +308,7 @@ export function TrophyHistory({ request, initialAccount, close }) {
                 if (tag === (data.account || "unassigned")) return;
                 setLoading(true);
                 setAccount(tag === "unassigned" ? "" : tag);
+                setRange("page");
                 setName(allBrawlers ? "" : null);
                 setSnapshot(null);
                 setPages([]);
@@ -226,90 +324,106 @@ export function TrophyHistory({ request, initialAccount, close }) {
               setLoading(true);
               setAccount(data.account);
               setName(next);
+              setRange("page");
               setSnapshot(null);
               setPages([]);
             }}
           />}
-          {!loading && !error && !hasNewerPage && latest != null && (
-            <strong>
-              {latest.toLocaleString("en")} {allBrawlers ? "tracked trophies" : "latest trophies"}
-            </strong>
+          {!loading && !error && ranges.length > 1 && (
+            <div className="history-views trophy-range" role="group" aria-label="Chart range">
+              {ranges.map(([key, label]) => (
+                <Button key={key} size="sm" variant={selectedRange === key ? "secondary" : "ghost-muted"}
+                  title={key === "7" || key === "30" ? label + " ending at the latest recorded match" : undefined}
+                  aria-pressed={selectedRange === key} onClick={() => setRange(key)}>
+                  {label}
+                </Button>
+              ))}
+            </div>
           )}
         </div>
       )}
-      {allBrawlers && !loading && !error && latest != null && (
-        <p className="hint">Totals include each brawler from its first match with a recorded trophy result.</p>
-      )}
-      {(hasNewerPage || data?.older) && (
-        <nav className="tools" aria-label="Trophy history pages">
-          <Button variant="outline" disabled={loading || !!error || !data?.older} onClick={() => {
-            setAccount(data.account);
-            setName(data.selected);
-            setSnapshot(data.snapshot);
-            setPages([...(pages.length ? pages : [data.newest]), data.older]);
-          }}>Older matches</Button>
-          <Button variant="outline" disabled={loading || !hasNewerPage} onClick={() => setPages(pages.slice(0, -1))}>
-            Newer matches
-          </Button>
-        </nav>
-      )}
-      {!loading && !error && series.length >= 2 && (
-        <div className="switcher" role="group" aria-label="Chart range">
-          {[[hasNewerPage ? "This page" : "Recent", false], ["All", true]].map(([label, full]) => (
-            <Button key={label} size="sm" variant={overview === full ? "secondary" : "ghost-muted"}
-              aria-pressed={overview === full} onClick={() => setOverview(full)}>
-              {label}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="trophy-plot" aria-busy={loading}>
-        {loading ? (
-          <PanelState loading>Loading trophy history…</PanelState>
-        ) : error ? (
-          <PanelState
-            error
-            action={
-              <Button
-                variant="outline"
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                Retry
-              </Button>
-            }
-          >
-            {error}
-          </PanelState>
-        ) : chartPoints.length >= 2 ? (
-          <TrophyChart key={`${data.account}:${data.selected}:${overview}`}
-            points={chartPoints} allBrawlers={allBrawlers} overview={overview} />
-        ) : (
-          <PanelState>{chartPoints.length === 1 ? "One match with a trophy result." : "No trophy results recorded."}</PanelState>
+      <div className="trophy-overview">
+        {!loading && !error && latest != null && (
+          <div className="trophy-summary">
+            <h3><strong>{latest.toLocaleString("en")}</strong>{" "}
+              <span>{allBrawlers ? "tracked trophies" : hasNewerPage && range === "page" ? "trophies at page end" : "latest trophies"}</span>
+            </h3>
+            <dl>
+              <div><dt>Matches shown</dt><dd>{chartPoints.length.toLocaleString("en")}</dd></div>
+              <div><dt>Net from matches</dt><dd>{net > 0 ? "+" : ""}{net.toLocaleString("en")}</dd></div>
+            </dl>
+            {allBrawlers && <p>Each brawler counts from its first recorded trophy result.</p>}
+          </div>
         )}
+        <div className="trophy-plot" aria-busy={loading}>
+          {loading ? (
+            <PanelState loading>Loading trophy history…</PanelState>
+          ) : error ? (
+            <PanelState
+              error
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {error}
+            </PanelState>
+          ) : chartPoints.length >= 2 ? (
+            <>
+              <h3 className="chart-heading">Trophies by match</h3>
+              <TrophyChart key={`${data.account}:${data.selected}:${range}`}
+                points={chartPoints} allBrawlers={allBrawlers} />
+            </>
+          ) : (
+            <PanelState>{chartPoints.length === 1 ? "One match with a trophy result." : "No trophy results recorded."}</PanelState>
+          )}
+        </div>
       </div>
       {!loading && !error && !!data?.points.length && (
-        <div className="trophy-readings">
-          <table>
-            <thead>
-              <tr>
-                <th>Match ended</th>
-                <th>{allBrawlers ? "Tracked trophies" : "Trophies"}</th>
-                <th>Match change</th>
-                {allBrawlers && <th>Brawlers tracked</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {data.points.toReversed().map(([recorded, , trophies, count, delta], index) => (
-                <tr key={index}>
-                  <td>{recordedTime(recorded)}</td>
-                  <td>{trophies}</td>
-                  <td>{delta > 0 ? "+" : ""}{delta}</td>
-                  {allBrawlers && <td>{count}</td>}
+        <section className="trophy-matches">
+          <div className="tools spread trophy-matches-heading">
+            <h3>Match results</h3>
+            {(hasNewerPage || data?.older) && (
+              <nav className="tools" aria-label="Trophy history pages">
+                <Button variant="outline" disabled={loading || !!error || !data?.older} onClick={() => {
+                  setAccount(data.account);
+                  setName(data.selected);
+                  setSnapshot(data.snapshot);
+                  setPages([...(pages.length ? pages : [data.newest]), data.older]);
+                }}>Older matches</Button>
+                <Button variant="outline" disabled={loading || !hasNewerPage} onClick={() => setPages(pages.slice(0, -1))}>
+                  Newer matches
+                </Button>
+              </nav>
+            )}
+          </div>
+          <div className="trophy-readings">
+            <table>
+              <thead>
+                <tr>
+                  <th>Match ended</th>
+                  <th>{allBrawlers ? "Tracked trophies" : "Trophies"}</th>
+                  <th>Match change</th>
+                  {allBrawlers && <th>Brawlers tracked</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.points.toReversed().map(([recorded, , trophies, count, delta], index) => (
+                  <tr key={index}>
+                    <td>{recordedTime(recorded)}</td>
+                    <td>{trophies}</td>
+                    <td>{delta > 0 ? "+" : ""}{delta}</td>
+                    {allBrawlers && <td>{count}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </Dialog>
   );

@@ -1,8 +1,8 @@
 provider = "auto"
 confidence = 0.7
+default_playstyle = "balanced"
 
 [[queue]]
 brawler = ""
 matches = 0
-style = "balanced"
 reach = 0.43

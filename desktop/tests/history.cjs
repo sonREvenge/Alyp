@@ -67,7 +67,7 @@ test(
       await page.getByRole("button", { name: "History", exact: true }).click();
       await page.getByText("29 matches").waitFor();
       assert.deepEqual(await page.getByRole("columnheader").allTextContents(), [
-        "Ended", "Brawler", "Result", "Duration",
+        "Brawler", "Ended (UTC)", "Result", "Duration",
       ]);
       assert.equal(await page.getByRole("combobox", { name: "Filter by mode" }).count(), 0);
       assert.equal(await page.getByRole("combobox", { name: "Filter by game mode" }).count(), 0);
@@ -92,15 +92,15 @@ test(
       `);
       await page.getByRole("button", { name: "Trophy history" }).click();
       const chart = page.getByRole("dialog", { name: "Trophy history" });
-      await chart.getByText("100 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "100 latest trophies", exact: true }).waitFor();
       db.exec(`
         INSERT INTO matches(id,ended,run,brawler,outcome) VALUES(10008,'2026-01-05','b','Shelly','win');
         INSERT INTO match_trophies VALUES(10008,700,710);
       `);
       await select(page, "Brawler trophy history", "Shelly");
-      await chart.getByText("200 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "200 latest trophies", exact: true }).waitFor();
       await select(page, "Brawler trophy history", "R-T");
-      await chart.getByText("190 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "190 latest trophies", exact: true }).waitFor();
       await chart.getByRole("cell", { name: "180", exact: true }).waitFor();
       assert.equal(await chart.getByRole("cell", { name: "1/3/2026, 11:59:59 PM UTC", exact: true }).count(), 2);
       for (const [index, trophies] of [[1, 185], [2, 190]]) {
@@ -110,20 +110,40 @@ test(
         assert.match(await chart.locator("output time").textContent(), /Jan 3.*11:59 PM UTC/);
       }
       const dots = chart.locator(".chart-point");
+      const plot = chart.locator(".trophy-chart-scroll");
+      const tooltip = chart.locator(".chart-tooltip");
+      const bounds = await plot.boundingBox();
+      const point = await dots.nth(1).boundingBox();
+      const x = point.x + point.width / 2;
+      const y = bounds.y + 16;
+      await page.mouse.move(x, y);
+      const firstTip = await tooltip.boundingBox();
+      assert.ok(firstTip.x > x && firstTip.y > y);
+      await page.mouse.move(x + 4, y + 20);
+      const movedTip = await tooltip.boundingBox();
+      assert.ok(Math.abs(movedTip.x - firstTip.x - 4) <= 1);
+      assert.ok(Math.abs(movedTip.y - firstTip.y - 20) <= 1);
+      const rightEdge = bounds.x + bounds.width - 3;
+      const lowerEdge = bounds.y + bounds.height - 4;
+      await page.mouse.move(rightEdge, lowerEdge);
+      const edgeTip = await tooltip.boundingBox();
+      assert.ok(edgeTip.x >= bounds.x && edgeTip.x + edgeTip.width < rightEdge);
+      assert.ok(edgeTip.y >= bounds.y && edgeTip.y + edgeTip.height < lowerEdge);
+      await page.mouse.move(x, bounds.y + bounds.height + 4);
+      await tooltip.waitFor({ state: "detached" });
       const xs = await dots.evaluateAll((nodes) => nodes.map((point) => point.cx.baseVal.value));
       assert.equal(xs[1] - xs[0], xs[2] - xs[1]);
       assert.equal(await dots.nth(2).getAttribute("data-result"), "loss");
-      await chart.getByRole("button", { name: "All", exact: true }).click();
-      assert.equal(await dots.count(), 2);
+      assert.equal(await chart.getByRole("group", { name: "Chart range" }).count(), 0);
       await select(page, "Brawler trophy history", "All brawlers");
-      await chart.getByText("490 tracked trophies", { exact: true }).waitFor();
+      await chart.getByRole("heading", { name: "490 tracked trophies", exact: true }).waitFor();
       await chart.getByRole("columnheader", { name: "Brawlers tracked" }).waitFor();
       await select(page, "Player account", "#BBB");
-      await chart.getByText("710 tracked trophies", { exact: true }).waitFor();
+      await chart.getByRole("heading", { name: "710 tracked trophies", exact: true }).waitFor();
       await select(page, "Player account", "Unassigned");
-      await chart.getByText("250 tracked trophies", { exact: true }).waitFor();
+      await chart.getByRole("heading", { name: "250 tracked trophies", exact: true }).waitFor();
       await select(page, "Brawler trophy history", "Nita");
-      await chart.getByText("250 latest trophies").waitFor();
+      await chart.getByRole("heading", { name: "250 latest trophies", exact: true }).waitFor();
       assert.equal(await chart.getByRole("cell", { name: "190", exact: true }).count(), 0);
       await page.keyboard.press("Escape");
       await chart.waitFor({ state: "detached" });
@@ -132,12 +152,18 @@ test(
         INSERT INTO matches(id,ended,run,brawler,outcome) VALUES(10009,'2026-01-03','c','Nita','win');
       `);
       await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      const filterButton = page.getByRole("button", { name: /^Filters/ });
+      assert.equal(await filterButton.getAttribute("aria-expanded"), "false");
+      await filterButton.click();
       await select(page, "Filter by account", "#CCC");
+      await filterButton.click();
+      assert.equal((await filterButton.textContent()).trim(), "Filters (1)");
+      await filterButton.click();
       await page.getByRole("button", { name: "Trophy history" }).click();
       await chart.getByText("No trophy results recorded.", { exact: true }).waitFor();
       assert.equal(await chart.getByRole("combobox", { name: "Player account" }).innerText(), "#CCC");
       await select(page, "Player account", "#BBB");
-      await chart.getByText("710 latest trophies", { exact: true }).waitFor();
+      await chart.getByRole("heading", { name: "710 latest trophies", exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await chart.waitFor({ state: "detached" });
       await select(page, "Filter by account", "All accounts");
@@ -151,11 +177,11 @@ test(
       `);
       await page.getByRole("button", { name: "Trophy history" }).click();
       await select(page, "Brawler trophy history", "Spike");
-      await chart.getByText("500 latest trophies").waitFor();
-      assert.equal(await chart.locator(".chart-point").count(), 120);
+      await chart.getByRole("heading", { name: "500 latest trophies", exact: true }).waitFor();
+      assert.equal(await chart.locator(".chart-point").count(), 0);
       await chart.getByRole("button", { name: "All", exact: true }).click();
-      const curve = (await chart.locator(".chart-series").getAttribute("points")).split(" ");
-      assert.ok(curve.length < 1200);
+      const curve = (await chart.locator(".chart-series").getAttribute("d")).split(" C");
+      assert.ok(curve.length < 1800);
       assert.ok(curve.some(point => point.endsWith(",26.0")));
       assert.ok(curve.some(point => point.endsWith(",184.0")));
       const graph = chart.getByRole("group", { name: /^Trophy chart/ });
@@ -253,9 +279,16 @@ test(
         await groups.locator("article").first().getAttribute("aria-label"),
         "Custom 01",
       );
+      const results = page.getByRole("region", { name: "History results" });
+      await results.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      assert.ok(await results.evaluate(el => el.scrollTop > 0));
+      const footer = await page.locator(".history-footer").boundingBox();
+      const pageBounds = await page.locator(".history-page").boundingBox();
+      assert.ok(Math.abs(footer.y + footer.height - pageBounds.y - pageBounds.height) < 1);
       insert.run("2026-01-05T12:00:00Z", "New brawler", "win", 10, "play");
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await page.getByText("Page 2 of 2").waitFor();
+      assert.equal(await results.evaluate(el => el.scrollTop), 0);
       await page.getByRole("group", { name: "History view" })
         .getByRole("button", { name: "Brawlers", exact: true }).click();
       await page.getByRole("article", { name: "Unknown brawler" }).getByText("1 draw", { exact: true }).waitFor();
@@ -312,14 +345,14 @@ test(
       await page.getByLabel("From (UTC)", { exact: true }).fill("2026-07-01");
       await page.getByLabel("To (UTC)", { exact: true }).fill("2026-07-01");
       await page.getByText("2 matches", { exact: true }).waitFor();
-      await page.getByRole("cell", { name: "7/1/2026, 11:59:59 PM UTC", exact: true }).waitFor();
-      await page.getByRole("cell", { name: "7/1/2026, 11:30:00 PM UTC", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "1 Jul 2026, 23:59:59", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "1 Jul 2026, 23:30:00", exact: true }).waitFor();
       const views = page.getByRole("group", { name: "History view" });
       await views.getByRole("button", { name: "Sessions", exact: true }).click();
-      await page.getByRole("columnheader", { name: "First match", exact: true }).waitFor();
+      await page.getByRole("columnheader", { name: "First match (UTC)", exact: true }).waitFor();
       assert.equal(await page.getByRole("columnheader", { name: "Session", exact: true }).count(), 0);
       const session = page.locator("tbody tr").first();
-      assert.equal(await session.getByRole("cell").first().textContent(), "7/1/2026, 11:30:00 PM UTC");
+      assert.equal(await session.getByRole("cell").first().textContent(), "1 Jul 2026, 23:30:00");
       assert.equal(await session.getByRole("cell").last().textContent(), "1m");
       await views.getByRole("button", { name: "Brawlers", exact: true }).click();
       await page.getByRole("article", { name: "Midnight" }).getByText("7/1/2026, 11:59:59 PM UTC").waitFor();
@@ -355,6 +388,18 @@ test(
       await page.keyboard.press("Escape");
       await match.waitFor({ state: "detached" });
       assert.equal(await details.evaluate(button => document.activeElement === button), true);
+      const sample = db.prepare("INSERT INTO matches(ended,run,brawler,outcome) VALUES(?,'a','Jessie','win')");
+      const trophies = db.prepare("INSERT INTO match_trophies VALUES(?,?,?)");
+      for (const [index, day] of ["2026-01-01", "2026-01-12", "2026-01-31", "2026-02-04", "2026-02-11"].entries()) {
+        trophies.run(sample.run(day).lastInsertRowid, 100 + index * 5, 105 + index * 5);
+      }
+      await page.getByRole("button", { name: "Trophy history", exact: true }).click();
+      await select(page, "Player account", "#AAA");
+      await select(page, "Brawler trophy history", "Jessie");
+      for (const [label, count] of [["7 days", 2], ["30 days", 4], ["All", 5]]) {
+        await chart.getByRole("button", { name: label, exact: true }).click();
+        assert.deepEqual(await chart.locator(".trophy-summary dd").allTextContents(), [String(count), "+" + count * 5]);
+      }
       assert.deepEqual(errors, []);
     } finally {
       if (app) await app.close();

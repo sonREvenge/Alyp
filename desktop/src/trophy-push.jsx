@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trophy } from "lucide-react";
+import { ArrowDownUp, Check, RefreshCw, Trophy, UserRound } from "lucide-react";
 import { stringify } from "smol-toml";
 import { Button } from "../ui/Button";
 import { Dropdown } from "./dropdown";
 import { errorMessage as message } from "./error-message";
-import { useScrollEdges } from "./scroll-edges";
+import { brawlersByKey } from "./brawler-catalog";
 import { playerTag, rosterKey, validGoal, validTag } from "../roster.cjs";
-
 
 export function TrophyPush({
   request,
@@ -15,6 +14,8 @@ export function TrophyPush({
   undoQueue,
   active,
   onRoster,
+  rosterOnly = false,
+  onBack,
 }) {
   const [ready, setReady] = useState(false);
   const [tag, setTag] = useState("");
@@ -25,14 +26,16 @@ export function TrophyPush({
   const [error, setError] = useState("");
   const [operation, setOperation] = useState(null);
   const rosterRequest = useRef(0);
+  useEffect(() => () => { ++rosterRequest.current; }, []);
   const busy = operation !== null;
   const [order, setOrder] = useState("highest");
+  const fixedTag = rosterOnly ? playerTag(parsed.doc?.player_tag) : "";
   useEffect(() => {
     let disposed = false;
     request("pushSettings")
       .then((saved) => {
         if (disposed) return;
-        setTag(saved.tag);
+        setTag(fixedTag || saved.tag);
         setGoal(validGoal(saved.goal) ? String(saved.goal) : "");
         setOrder(saved.order);
         setHasKey(saved.hasKey);
@@ -50,7 +53,7 @@ export function TrophyPush({
     return () => {
       disposed = true;
     };
-  }, [request]);
+  }, [request, fixedTag]);
   const account = playerTag(tag);
   useEffect(() => {
     if (
@@ -80,7 +83,7 @@ export function TrophyPush({
     };
   }, [account, operation, ready, request, snapshot]);
   const target = Number(goal);
-  const targetLabel = target.toLocaleString("en-US");
+  const targetLabel = `${target.toLocaleString("en-US")} ${target === 1 ? "trophy" : "trophies"}`;
   const preview =
     snapshot && snapshot.tag === account && validGoal(target) ? snapshot : null;
   const entries = useMemo(
@@ -98,9 +101,6 @@ export function TrophyPush({
             )
         : [],
     [preview, target, order],
-  );
-  const [rosterViewport, rosterEdges] = useScrollEdges(
-    preview ? entries.length : null,
   );
   const applied = useMemo(() => {
     const queue = parsed.doc?.queue;
@@ -142,7 +142,7 @@ export function TrophyPush({
       form.elements.tag.focus();
       return;
     }
-    if (!validGoal(target)) {
+    if (!rosterOnly && !validGoal(target)) {
       setError("Enter a whole number greater than zero for the trophy goal.");
       form.elements.goal.focus();
       return;
@@ -154,7 +154,7 @@ export function TrophyPush({
     try {
       const result = await request("pushPreview", {
         ...data,
-        goal: target,
+        goal: rosterOnly ? undefined : target,
       });
       if (rosterRequest.current !== requestId) return;
       setSnapshot(result);
@@ -197,119 +197,106 @@ export function TrophyPush({
       Undo replacement
     </Button>
   );
+  const player = snapshot?.tag === account ? snapshot : null;
   return (
-    <section className="page push-page">
-      <h1>Push all to</h1>
-      <div className="push-layout">
-        <form className="box settings-card" onSubmit={load}>
-          <h2>
-            <Trophy size={18} /> Account and target
-          </h2>
-          <div className="form-stack">
-            <label>
-              Player tag
-              <input
-                name="tag"
-                autoComplete="off"
-                placeholder="#PLAYER"
-                value={tag}
-                required
-                disabled={!ready || operation === "forget"}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  ++rosterRequest.current;
-                  setOperation(null);
-                  setError("");
-                  setTag(next);
-                  remember({ tag: next.trim() });
-                }}
-              />
-            </label>
-            <label>
-              Brawl Stars API key
-              <input
-                name="token"
-                type="password"
-                autoComplete="off"
-                placeholder={hasKey ? "Use saved key" : undefined}
-                required={!hasKey}
-                disabled={!ready || busy}
-              />
-            </label>
-            <label>
-              Trophy target per brawler
-              <input
-                name="goal"
-                type="number"
-                min={1}
-                placeholder="e.g. 1000"
-                step={1}
-                value={goal}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setGoal(next);
-                  remember({ goal: Number(next) });
-                }}
-                required
-                disabled={!ready || busy}
-              />
-            </label>
-          </div>
-          <div className="tools">
-            <Button type="submit" disabled={!ready || busy}>
-              {operation === "load"
-                ? "Loading roster…"
-                : preview
-                  ? "Refresh roster"
-                  : "Preview queue"}
-            </Button>
-            {hasKey && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={forgetKey}
-              >
-                {operation === "forget"
-                  ? "Forgetting key…"
-                  : "Forget saved key"}
-              </Button>
-            )}
-            {!entries.length && undoButton}
-          </div>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
+    <section className={rosterOnly ? "page push-page roster-account-page" : "page push-page"}>
+      {rosterOnly ? <header className="tools spread">
+        <h1>Brawl Stars roster</h1><Button variant="outline" onClick={onBack}>Back to playstyles</Button>
+      </header> : <h1>Push all to</h1>}
+      <form className="push-account" onSubmit={load}>
+        <div className="push-account-heading">
+          <UserRound size={18} aria-hidden="true" />
+          <h2>{player?.name || "Brawl Stars account"}</h2>
+          {player && (cached || player.fetchedAt) && (
+            <small>
+              {cached ? "Last saved roster" : "Updated"}{" "}
+              {player.fetchedAt && <time dateTime={player.fetchedAt}>
+                {new Date(player.fetchedAt).toLocaleString(undefined, {
+                  month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                })}
+              </time>}
+            </small>
           )}
-        </form>
-        {preview && (
-          <section className="box settings-card" aria-label="Queue preview">
-            <h2>{preview.name || "Player roster"}</h2>
-            {cached && (
-              <p className="hint">
-                Last saved roster
-                {preview.fetchedAt && (
-                  <>
-                    {" "}
-                    <time dateTime={preview.fetchedAt}>
-                      {new Date(preview.fetchedAt).toLocaleString()}
-                    </time>
-                  </>
-                )}
-              </p>
-            )}
-            <p>
-              {entries.length
-                ? `${entries.length} of ${preview.roster.length} owned brawlers below ${targetLabel} trophies.`
-                : `Every owned brawler has reached ${targetLabel} trophies.`}
-            </p>
+        </div>
+        <div className="push-inputs">
+          <label>
+            Player tag
+            <input
+              name="tag"
+              autoComplete="off"
+              placeholder="#PLAYER"
+              value={tag}
+              readOnly={Boolean(fixedTag)}
+              required
+              disabled={!ready || operation === "forget"}
+              onChange={(event) => {
+                const next = event.target.value;
+                ++rosterRequest.current;
+                setOperation(null);
+                setError("");
+                setTag(next);
+                if (!rosterOnly) remember({ tag: next.trim() });
+              }}
+            />
+          </label>
+          <div className="push-key">
+            <div className="push-key-label">
+              <label htmlFor="push-api-key">Brawl Stars API key</label>
+              {hasKey && (
+                <button type="button" disabled={busy} onClick={forgetKey} aria-label="Forget saved key">
+                  {operation === "forget" ? "Forgetting…" : "Forget key"}
+                </button>
+              )}
+            </div>
+            <input
+              id="push-api-key"
+              name="token"
+              type="password"
+              autoComplete="off"
+              placeholder={hasKey ? "Use saved key" : undefined}
+              required={!hasKey}
+              disabled={!ready || busy}
+            />
+          </div>
+          {!rosterOnly && <label>
+            Trophy target per brawler
+            <input
+              name="goal"
+              type="number"
+              min={1}
+              placeholder="e.g. 1000"
+              step={1}
+              required
+              value={goal}
+              onChange={(event) => {
+                const next = event.target.value;
+                setGoal(next);
+                remember({ goal: Number(next) });
+              }}
+              disabled={!ready || busy}
+            />
+          </label>}
+          <Button type="submit" variant={preview ? "outline" : "default"} disabled={!ready || busy}>
+            {preview && <RefreshCw aria-hidden="true" />}
+            {operation === "load" ? "Loading roster…" : rosterOnly ? "Load roster" : preview ? "Refresh roster" : "Preview queue"}
+          </Button>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+      </form>
+      {!rosterOnly && preview && (
+        <section className="push-preview" aria-label="Queue preview">
+          <header className="push-preview-header">
+            <div>
+              <h2>Queue preview</h2>
+              <p>{entries.length
+                ? `${entries.length} of ${preview.roster.length} owned ${preview.roster.length === 1 ? "brawler" : "brawlers"} below ${targetLabel}.`
+                : `Every owned brawler has reached ${targetLabel}.`}</p>
+            </div>
             {!!entries.length && (
-              <div className="push-order">
-                <label htmlFor="trophy-run-order">Run order</label>
+              <div className="tools">
                 <Dropdown
-                  id="trophy-run-order"
                   label="Trophy run order"
+                  icon={ArrowDownUp}
                   value={order}
                   options={[
                     ["highest", "Highest trophies first"],
@@ -321,57 +308,42 @@ export function TrophyPush({
                     remember({ order: next });
                   }}
                 />
+                {!applied && (
+                  <Button onClick={apply} disabled={active || busy || !!parsed.error}>
+                    Replace current queue
+                  </Button>
+                )}
+                {undoButton}
               </div>
             )}
-            {!!entries.length && (
-              <div
-                className="push-roster-viewport overflow-fade"
-                ref={rosterViewport}
-                data-overflow-start={rosterEdges.start}
-                data-overflow-end={rosterEdges.end}
-              >
-                <ol className="push-roster">
-                  {entries.map(({ name, trophies }) => (
+          </header>
+          {!!entries.length && (
+            <>
+              {parsed.error ? <p role="alert">Fix the profile in Brawlers first.</p>
+                : applied ? <p className="push-status" role="status"><Check size={15} />Queue is up to date.</p>
+                : active && <p role="status">Stop the current session to replace the queue.</p>}
+              <ol className="push-roster" aria-label="Brawlers in run order">
+                {entries.map(({ name, trophies }, index) => {
+                  const icon = brawlersByKey.get(rosterKey(name))?.icon;
+                  return (
                     <li key={name}>
-                      <span>{name}</span>
-                      <span>
-                        {trophies.toLocaleString("en-US")} → {targetLabel}
+                      <small className="push-rank" aria-hidden="true">{index + 1}</small>
+                      {icon
+                        ? <img src={"brawlers/" + icon} width="36" height="36" alt="" loading="lazy" decoding="async" />
+                        : <UserRound className="push-no-portrait" size={36} aria-hidden="true" />}
+                      <span className="push-brawler">{name}</span>
+                      <span className="push-score" aria-label={`${trophies} trophies`}>
+                        <Trophy aria-hidden="true" size={13} />{trophies.toLocaleString("en-US")}
                       </span>
                     </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            {!!entries.length && (
-              <>
-                <p className="hint" role="status">
-                  {applied
-                    ? "Queue is up to date."
-                    : active
-                      ? "Stop the current session to replace the queue."
-                      : "Start from Dashboard with this account open in the game."}
-                </p>
-                {parsed.error && (
-                  <p role="alert">Fix the profile in Brawlers first.</p>
-                )}
-                {(!applied || undoButton) && (
-                  <div className="tools">
-                    {!applied && (
-                      <Button
-                        onClick={apply}
-                        disabled={active || busy || !!parsed.error}
-                      >
-                        Replace current queue
-                      </Button>
-                    )}
-                    {undoButton}
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        )}
-      </div>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+        </section>
+      )}
+      {!entries.length && undoButton}
     </section>
   );
 }

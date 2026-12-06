@@ -3,7 +3,7 @@ import math
 import re
 import tomllib
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 
@@ -147,6 +147,8 @@ class Settings:
     game_mode: str = "auto"
     pyla_styles: dict = field(default_factory=dict)
     custom_priorities: tuple = CUSTOM_PRIORITIES
+    default_playstyle: str | None = None
+    brawler_playstyles: dict = field(default_factory=dict)
 
     def __post_init__(self):
         if (
@@ -246,6 +248,22 @@ class Settings:
             raise ValueError("Maximum frame age must be between 0.05 and 5 seconds")
         if not self.queue or any(not isinstance(e, Entry) for e in self.queue):
             raise ValueError("The queue must contain at least one brawler")
+        allowed_styles = {"balanced", "survive", "support", "custom", *("pyla:" + name for name in self.pyla_styles)}
+        if not isinstance(self.brawler_playstyles, dict) or any(
+            not isinstance(key, str) or not key or key != brawler_key(key)
+            or not isinstance(style, str) or style not in allowed_styles
+            for key, style in self.brawler_playstyles.items()
+        ):
+            raise ValueError("Invalid brawler playstyle")
+        if self.default_playstyle is not None or self.brawler_playstyles:
+            if self.default_playstyle is None:
+                self.default_playstyle = "balanced"
+            if not isinstance(self.default_playstyle, str) or self.default_playstyle not in allowed_styles:
+                raise ValueError("Invalid default playstyle")
+            self.queue = tuple(
+                replace(entry, style=self.brawler_playstyles.get(brawler_key(entry.brawler), self.default_playstyle))
+                for entry in self.queue
+            )
         for entry in self.queue:
             if entry.style.startswith("pyla:") and entry.style[5:] not in self.pyla_styles:
                 raise ValueError(f"Missing imported playstyle: {entry.style[5:]}")

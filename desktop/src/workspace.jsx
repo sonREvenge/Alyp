@@ -1,5 +1,6 @@
 import React from "react";
 import { stringify } from "smol-toml";
+import { Check, ChevronLeft, ChevronRight, Import, UserRound } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Dropdown } from "./dropdown";
 import { Checkbox } from "../ui/Checkbox";
@@ -8,6 +9,10 @@ import { Disclosure } from "./disclosure";
 import { NumberSetting } from "./number-setting";
 import { useScrollEdges } from "./scroll-edges";
 import { customActions } from "./profile";
+import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
+import { brawlersByKey } from "./brawler-catalog";
+import { rosterKey } from "../roster.cjs";
+import { IconButton } from "../ui/IconButton";
 
 const providers = [
   ["auto", "Automatic"],
@@ -322,15 +327,75 @@ const styles = [
     "Survival",
     "Keep distance from enemies and prioritize reachable objectives.",
   ],
-  ["custom", "Custom", "Try movement actions in order. Holding position ends the list."],
 ];
-export function Playstyles({ parsed, setProfile, active, busy, task, importStyle }) {
+
+function RosterStyles({ stats, rules, library, disabled, openRoster, onChange }) {
+  const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(0);
+  const rows = React.useMemo(() => [...stats.values()].sort((a, b) => a.name.localeCompare(b.name)), [stats]);
+  const search = rosterKey(query);
+  const filtered = search ? rows.filter(row => rosterKey(row.name).includes(search)) : rows;
+  const pageSize = 12;
+  const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
+  const current = Math.min(page, last);
+  const start = current * pageSize;
+  const options = [["", `Default (${styleName(rules.base)})`], ...styleOptions(library)];
+  return (
+    <section className="style-assignments" aria-labelledby="roster-styles-heading">
+      <header className="tools spread">
+        <h2 id="roster-styles-heading">Brawler playstyles</h2>
+        {rows.length > 0 && <div className="tools"><input type="search" aria-label="Search owned brawlers" placeholder="Search brawlers"
+          value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
+          <Button size="sm" variant="outline" onClick={openRoster}>Refresh roster</Button></div>}
+      </header>
+      {!rows.length ? <div className="tools">
+        <p>Load your Brawl Stars roster to set individual playstyles.</p>
+        <Button variant="outline" onClick={openRoster}>Load roster</Button>
+      </div> : !filtered.length ? <p>No matching brawlers.</p> : (
+        <>
+          <ul className="style-entries">
+            {filtered.slice(start, start + pageSize).map(({ name }) => {
+              const key = rosterKey(name);
+              const icon = brawlersByKey.get(key)?.icon;
+              return (
+                <li key={key}>
+                  {icon ? <img src={"brawlers/" + icon} alt="" width="34" height="34" /> : <UserRound size={28} aria-hidden="true" />}
+                  <span className="style-entry-name">{name}</span>
+                  <Dropdown label={`Playstyle for ${name}`} options={options}
+                    value={assignedStyle(rules.overrides, name) ?? ""} disabled={disabled}
+                    onChange={value => onChange(name, value)} />
+                </li>
+              );
+            })}
+          </ul>
+          {last > 0 && <div className="tools roster-style-pages">
+            <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
+            <IconButton icon={ChevronLeft} label="Previous brawlers" disabled={!current} onClick={() => setPage(current - 1)} />
+            <IconButton icon={ChevronRight} label="Next brawlers" disabled={current === last} onClick={() => setPage(current + 1)} />
+          </div>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Playstyles({ parsed, stats, openRoster, setProfile, active, busy, task, importStyle }) {
   const { doc, error } = parsed;
-  const queue = doc?.queue ?? [{}];
+  const rules = styleRules(doc ?? {});
   const priorities = doc?.custom_priorities ?? customActions.map(([action]) => action);
   const holdIndex = priorities.indexOf("hold");
+  function applyButton(key) {
+    const applied = rules.base === key;
+    return (
+      <Button variant={applied ? "ghost" : "outline"} size="sm" className={applied ? "style-applied" : undefined}
+        disabled={applied || active || busy}
+        onClick={() => setProfile(stringify(withStyleRules(doc, key, rules.overrides)))}>
+        {applied && <Check aria-hidden="true" />}{applied ? "Default playstyle" : "Set as default"}
+      </Button>
+    );
+  }
   return (
-    <section className="page">
+    <section className="page playstyles-page">
       <div className="tools spread">
         <h1>Playstyles</h1>
         <Button variant="outline" disabled={active || busy || !!error} onClick={() => task(async () => {
@@ -342,63 +407,25 @@ export function Playstyles({ parsed, setProfile, active, busy, task, importStyle
           const next = stringify({ ...doc, pyla_styles: { ...library, [selected.name]: selected.code } });
           if (new TextEncoder().encode(next).length > 1024 * 1024) throw new Error("This profile is too large to save.");
           setProfile(next);
-        })}>Import .pyla</Button>
+        })}><Import aria-hidden="true" />Import .pyla</Button>
       </div>
       {error ? (
         <p role="alert">{error}</p>
       ) : (
         <>
           {active && <p role="status">Stop the session to change playstyles.</p>}
-          <div className="playstyle-grid">
-            {[...styles, ...Object.keys(doc.pyla_styles ?? {}).map(name => ['pyla:' + name, name])].map(([key, title, description]) => {
-              const applied =
-                queue.length > 0 &&
-                queue.every((row) => (row.style ?? "balanced") === key);
-              return (
-                <article className={key === "custom" ? "box custom-playstyle" : "box"} key={key}>
-                  <h2>{title}</h2>
-                  {description && <p>{description}</p>}
-                  {key === "custom" && (
-                    <div className="fields">
-                      {priorities.map((action, index) => (
-                        <label key={index}>
-                          Priority {index + 1}{index > holdIndex && " (skipped)"}
-                          <Dropdown
-                            label={`Priority ${index + 1}${index > holdIndex ? " (skipped after Hold position)" : ""}`}
-                            options={customActions}
-                            value={action}
-                            disabled={active}
-                            onChange={(next) => {
-                              const order = [...priorities];
-                              order[order.indexOf(next)] = action;
-                              order[index] = next;
-                              setProfile(stringify({ ...doc, custom_priorities: order }));
-                            }}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  )}
+          <div className="style-layout">
+            <section className="style-library" aria-label="Default playstyle">
+              {[...styles, ...Object.keys(doc.pyla_styles ?? {}).map(name => ['pyla:' + name, name])].map(([key, title, description]) => (
+                <article className="style-row" key={key}>
+                  <div className="style-description">
+                    <h2>{title}</h2>
+                    <p>{description ?? "Imported playstyle"}</p>
+                  </div>
                   <div className="tools playstyle-actions">
-                    <Button
-                      variant="outline"
-                      disabled={applied || active || !queue.length}
-                      onClick={() =>
-                        setProfile(
-                          stringify({
-                            ...doc,
-                            queue: queue.map((row) => ({
-                              ...row,
-                              style: key,
-                            })),
-                          }),
-                        )
-                      }
-                    >
-                      {applied ? "Applied to queue" : "Apply to queue"}
-                    </Button>
+                    {applyButton(key)}
                     {key.startsWith("pyla:") && (
-                      <Button variant="ghost" disabled={active || busy || queue.some(row => row.style === key)}
+                      <Button variant="ghost" disabled={active || busy || rules.base === key || Object.values(rules.overrides).includes(key) || doc.queue?.some(row => row.style === key)}
                         title="Only unused playstyles can be removed" onClick={() => {
                           const library = { ...doc.pyla_styles };
                           delete library[title];
@@ -407,9 +434,32 @@ export function Playstyles({ parsed, setProfile, active, busy, task, importStyle
                     )}
                   </div>
                 </article>
-              );
-            })}
+              ))}
+            </section>
+            <article className="custom-playstyle">
+              <h2>Custom</h2>
+              <p>Try actions from top to bottom. Hold position ends the sequence.</p>
+              <ol className="style-priorities" aria-label="Movement priorities">
+                {priorities.map((action, index) => (
+                  <li key={index}>
+                    <span className="priority-number" aria-hidden="true">{index + 1}</span>
+                    <Dropdown label={`Priority ${index + 1}${index > holdIndex ? " (skipped after Hold position)" : ""}`}
+                      options={customActions} value={action} disabled={active || busy}
+                      onChange={next => {
+                        const order = [...priorities];
+                        order[order.indexOf(next)] = action;
+                        order[index] = next;
+                        setProfile(stringify({ ...doc, custom_priorities: order }));
+                      }} />
+                    {index > holdIndex && <small>Skipped</small>}
+                  </li>
+                ))}
+              </ol>
+              {applyButton("custom")}
+            </article>
           </div>
+          <RosterStyles stats={stats} rules={rules} library={doc.pyla_styles} disabled={active || busy} openRoster={openRoster}
+            onChange={(name, style) => setProfile(stringify(assignStyle(doc, name, style)))} />
         </>
       )}
     </section>

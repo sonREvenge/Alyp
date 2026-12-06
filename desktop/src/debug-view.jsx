@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Download, Monitor } from "lucide-react";
+import { ChevronDown, Download, Monitor } from "lucide-react";
 import { Button } from "../ui/Button";
-import { IconButton } from "../ui/IconButton";
 
 const emptyPreview = { image: null, cursor: null, status: null };
 
@@ -82,79 +81,73 @@ export function Debug({ openDashboard, preview, status: session, statusError, ta
     }, 1000);
     return () => clearInterval(timer);
   }, [live, current.queue_revision]);
+  const interruption = statusError ? "Waiting for the session engine…"
+    : current.paused ? "Session paused"
+    : current.frame_stale ? "Waiting for a fresh Android frame"
+    : !current.selection && current.state;
+  const details = timings && showTimings ? [
+    ["Delivery", current.delivery],
+    ["Capture", { video: "H.264", snapshot: "PNG" }[timings.capture]],
+    ["Resolution", timings.capture_size?.join(" × ")],
+    ["Inference", timings.provider?.replace("ExecutionProvider", "")],
+    ["Before processing", timings.arrival_age_ms, "ms"],
+    ["Vision", timings.vision_ms, "ms"],
+    ["Decision", timings.decision_ms, "ms"],
+    ["Last menu read", timings.ocr_ms, "ms"],
+    current.frame_age_ms != null ? ["Frame age", current.frame_age_ms, "ms"] : ["Processing latency", current.ms, "ms"],
+  ].filter(([, value]) => value != null && value !== "") : [];
   return (
     <section className="page debug-page">
-      <h1>Debug</h1>
+      <header className="tools spread">
+        <h1>Debug</h1>
+        {image && <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
+          <Download aria-hidden="true" />Export JPEG
+        </Button>}
+      </header>
       <figure className="debug-capture">
-        <figcaption className="tools spread">
+        <figcaption>
           <strong>{image ? name : "Game preview"}</strong>
-          {image && (
-            <IconButton
-              icon={Download}
-              label="Export JPEG"
-              onClick={() => task(() => api("export", { jpeg: image }))}
-            />
-          )}
+          {image && (statusError || current.active) && <span role="status">{live ? current.state : interruption}</span>}
         </figcaption>
-        {image ? (
-          <img
-            alt={name}
-            decoding="async"
-            src={imageSource}
-            onLoad={() => displayed.current++}
-          />
-        ) : (
-          <div className="debug-placeholder">
-            <Monitor size={24} aria-hidden="true" />
-            <p>
-              {statusError
-                ? "Waiting for the session engine…"
-                : current.active
-                ? (!current.selection && current.state) || "Waiting for a game frame…"
-                : "No active session."}
-            </p>
-            {!current.active && !statusError && (
-              <Button variant="outline" onClick={openDashboard}>Open dashboard</Button>
-            )}
-          </div>
-        )}
-        {image && current.active && !live && !statusError && !current.selection && current.state && (
-          <p className="debug-interruption" role="status">
-            {current.paused ? "Session paused" : current.frame_stale ? "Waiting for a fresh Android frame" : current.state}
-          </p>
-        )}
-        {(timings || (live && current.delivery)) && (
-          <footer className="tools debug-metrics">
-            <span>{current.state}</span>
+        <div className="debug-stage">
+          {image ? (
+            <img
+              alt={name}
+              decoding="async"
+              src={imageSource}
+              onLoad={() => displayed.current++}
+            />
+          ) : (
+            <div className="debug-placeholder">
+              <Monitor size={24} aria-hidden="true" />
+              <p>
+                {statusError || current.active ? interruption || "Waiting for a game frame…" : "No active session."}
+              </p>
+              {!current.active && !statusError && (
+                <Button variant="outline" onClick={openDashboard}>Open dashboard</Button>
+              )}
+            </div>
+          )}
+        </div>
+        {live && (
+          <footer className="debug-metrics">
             {rates && (
-              <>
-                <span>{rates.preview} FPS preview</span>
+              <div className="debug-rates">
                 {rates.capture != null && <span>{rates.capture} FPS capture</span>}
                 {rates.processing != null && <span>{rates.processing} FPS decisions</span>}
-              </>
+                <span>{rates.preview} FPS preview</span>
+              </div>
             )}
             {timings && <Button variant="ghost-muted" size="sm" aria-expanded={showTimings}
               aria-controls={showTimings ? "debug-timings" : undefined} onClick={() => setShowTimings(value => !value)}>
-              Frame details
+              Frame details <ChevronDown aria-hidden="true" />
             </Button>}
             {timings && showTimings && (
-              <div id="debug-timings" className="tools debug-timings">
-                {current.delivery && <span>{current.delivery}</span>}
-                {timings.capture === "video" && <span>H.264</span>}
-                {timings.capture === "snapshot" && <span>PNG</span>}
-                {timings.capture_size && <span>{timings.capture_size.join(" × ")}</span>}
-                <span>
-                  {timings.provider?.replace("ExecutionProvider", "") ||
-                    "Inference"}
-                </span>
-                {timings.vision_ms != null && <span>{timings.vision_ms} ms vision</span>}
-                {timings.arrival_age_ms != null && <span>{timings.arrival_age_ms} ms before processing</span>}
-                {timings.decision_ms != null && <span>{timings.decision_ms} ms decision</span>}
-                {timings.ocr_ms != null && <span>{timings.ocr_ms} ms last menu read</span>}
-                {current.frame_age_ms != null
-                  ? <span>{current.frame_age_ms} ms frame age</span>
-                  : current.ms != null && <span>{current.ms} ms processing latency</span>}
-              </div>
+              <dl id="debug-timings" className="debug-timings">
+                {details.map(([label, value, unit]) => <div key={label}>
+                  <dt>{label}</dt><dd>{value}{unit && ` ${unit}`}</dd>
+                </div>)}
+              </dl>
             )}
             {!timings && current.delivery && <span>{current.delivery}</span>}
           </footer>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { brawlersByKey } from "./brawler-catalog";
+import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
 import { BrawlerPicker } from "./brawler-picker";
 
 import { Button } from "../ui/Button";
@@ -94,6 +95,14 @@ export function readProfile(profile) {
         throw new Error("The queue references an unknown playstyle.");
       }
     }
+    if (doc.default_playstyle !== undefined || doc.brawler_playstyles !== undefined) {
+      const rules = doc.brawler_playstyles ?? {};
+      const allowed = new Set(styleOptions(library).map(([key]) => key));
+      if (!allowed.has(doc.default_playstyle ?? "balanced") || typeof rules !== "object" || Array.isArray(rules)
+          || Object.entries(rules).some(([name, value]) => !name || rosterKey(name) !== name || !allowed.has(value))) {
+        throw new Error("Invalid default or brawler playstyle.");
+      }
+    }
     const migrated = queue.some((row) => Object.hasOwn(row, trioShowdown));
     if (migrated) {
       const flags = queue.map((row) => row[trioShowdown] ?? false);
@@ -157,6 +166,12 @@ export function readProfile(profile) {
 
     const issueIndex =
       missingName >= 0 ? missingName : unlimited >= 0 ? unlimited : null;
+    if (!doc.default_playstyle && !Object.keys(doc.brawler_playstyles ?? {}).length && queue.some(row => row.style && row.style !== "balanced")) {
+      const { base, overrides } = styleRules(doc);
+      if (queue.every(row => (row.style ?? "balanced") === (assignedStyle(overrides, row.brawler) ?? base))) {
+        return { doc: withStyleRules(doc, base, overrides), issue, issueIndex, migrated: true };
+      }
+    }
     return { doc, issue, issueIndex, migrated };
   } catch (e) {
     return { error: e.message };
@@ -209,6 +224,7 @@ export function Profile({
   const entry = rows[editing];
   const preset = entry && brawlersByKey.get(rosterKey(entry.brawler ?? ""))?.combat;
   const selected = entry && { ...defaultEntry, ...preset, ...entry };
+  const rules = styleRules(doc ?? {});
   const enabledAbilities = Array.isArray(selected?.abilities)
     ? selected.abilities
     : defaultAbilities;
@@ -390,21 +406,16 @@ export function Profile({
                   />
                 ))}
 
-                <label>
-                  Style
+                {selected.brawler?.trim() && <label>
+                  Brawler playstyle
                   <Dropdown
-                    label="Style"
-                    value={selected.style ?? "balanced"}
-                    onChange={(value) => field("style", value)}
-                    options={[
-                      ["balanced", "Balanced"],
-                      ["support", "Support"],
-                      ["survive", "Survival"],
-                      ["custom", "Custom"],
-                      ...Object.keys(doc.pyla_styles ?? {}).map(name => ["pyla:" + name, name]),
-                    ]}
+                    label="Brawler playstyle"
+                    value={assignedStyle(rules.overrides, selected.brawler) ?? ""}
+                    disabled={active || busy}
+                    onChange={value => setProfile(stringify(assignStyle(doc, selected.brawler, value)))}
+                    options={[["", `Default (${styleName(rules.base)})`], ...styleOptions(doc.pyla_styles)]}
                   />
-                </label>
+                </label>}
                 <label>
                   Brawler selection
                   <Dropdown

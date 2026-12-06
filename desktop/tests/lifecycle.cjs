@@ -328,6 +328,61 @@ test("integrations show the connected bot's device after the Dashboard selection
   assert.equal(await form.getByLabel("Bot token", { exact: true }).inputValue(), "");
 });
 
+test("roster overrides survive a new default, queue replacement and restart", async (t) => {
+  const context = await fixture(t);
+  const roster = [
+    { name: "Bull", trophies: 700 }, { name: "Jessie", trophies: 100 },
+    ...["Shelly", "Colt", "Nita", "Penny", "Piper", "Mortis", "Max", "Bibi", "Brock", "Bo", "R-T"]
+      .map(name => ({ name, trophies: 1250 })),
+  ];
+  const profile = 'player_tag = "QQQ"\n[[queue]]\nbrawler = "Jessie"\nwins = 3';
+  await writeFile(path.join(context.folder, "workspace.json"), JSON.stringify({ displayName: "Alex", profile }));
+  let { app, page } = await context.launch();
+  await app.evaluate(({ net }, rows) => {
+    net.fetch = async () => Response.json({ tag: "#QQQ", brawlers: rows });
+    globalThis.fetch = net.fetch;
+  }, roster);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const forBull = () => page.getByRole("combobox", { name: "Playstyle for Bull", exact: true });
+  const chooseDefault = async name => {
+    const row = page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await row.getByRole("button", { name: "Set as default" }).click();
+  };
+  await button("Playstyles").click();
+  await button("Load roster").click();
+  await page.getByLabel("Brawl Stars API key").fill("fixture");
+  await button("Load roster").click();
+  await button("Next brawlers").click();
+  assert.ok(await button("Next brawlers").isDisabled());
+  const search = page.getByRole("searchbox", { name: "Search owned brawlers" });
+  await search.fill("rt");
+  await page.getByRole("combobox", { name: "Playstyle for R-T" }).waitFor();
+  await search.fill("");
+  await forBull().click();
+  await page.getByRole("option", { name: "Balanced", exact: true }).click();
+  await chooseDefault("Support");
+  assert.equal(await forBull().innerText(), "Balanced");
+  await forBull().click();
+  await page.getByRole("option", { name: "Survival", exact: true }).click();
+  assert.equal(await forBull().innerText(), "Survival");
+  assert.equal(await page.getByRole("combobox", { name: "Playstyle for Jessie" }).innerText(), "Default (Support)");
+  await button("Push all to").click();
+  await page.getByLabel("Trophy target per brawler").fill("1000");
+  await button("Replace current queue").click();
+  await close(app);
+  const saved = parse(stored(context.folder));
+  assert.deepEqual(saved.queue.map(row => row.brawler), ["Bull", "Jessie"]);
+  assert.equal(saved.brawler_playstyles.bull, "survive");
+  assert.equal(saved.default_playstyle, "support");
+  ({ app, page } = await context.launch());
+  await button("Playstyles").click();
+  assert.equal(await forBull().innerText(), "Survival");
+  await forBull().click();
+  await page.getByRole("option", { name: "Default (Support)", exact: true }).click();
+  await chooseDefault("Custom");
+  assert.equal(await forBull().innerText(), "Default (Custom)");
+});
+
 test("imported playstyles stay usable after the original file is removed", async (t) => {
   const context = await fixture(t);
   const file = path.join(context.folder, "movement.pyla");
@@ -352,14 +407,14 @@ test("imported playstyles stay usable after the original file is removed", async
   await checkActions();
   await card().evaluate(el => { el.style.width = "180px"; });
   await checkActions();
-  await card().getByRole("button", { name: "Apply to queue" }).click();
-  await card().getByRole("button", { name: "Applied to queue" }).waitFor();
+  await card().getByRole("button", { name: "Set as default" }).click();
+  await card().getByRole("button", { name: "Default playstyle" }).waitFor();
   await checkActions();
   await rm(file);
   await close(app);
   ({ app, page } = await context.launch());
   await page.getByRole("button", { name: "Playstyles", exact: true }).click();
-  await card().getByRole("button", { name: "Applied to queue" }).waitFor();
+  await card().getByRole("button", { name: "Default playstyle" }).waitFor();
   assert.ok(await card().getByRole("button", { name: "Remove" }).isDisabled());
 });
 
@@ -653,7 +708,7 @@ test("trophy push keeps the roster tied to its player and preserves combat setti
   await target.fill("500");
   await page.getByText("1 of 2 owned brawlers below 500 trophies.").waitFor();
   await target.fill("1000");
-  await queuePreview.getByText("495 → 1,000", { exact: true }).waitFor();
+  await queuePreview.getByText("495", { exact: true }).waitFor();
   const tag = page.getByLabel("Player tag");
   const formWidth = (await tag.boundingBox()).width;
   await tag.fill("QQQ");
@@ -669,7 +724,8 @@ test("trophy push keeps the roster tied to its player and preserves combat setti
   await page.getByRole("button", { name: "Replace current queue" }).click();
   await waitStored(context.folder, /player_tag\s*=\s*"PPY"/);
   const saved = require("smol-toml").parse(stored(context.folder));
-  assert.deepEqual(saved.queue.map(row => ({ ...row })), [{ brawler: "R-T", style: "survive", trophies: 500 }]);
+  assert.deepEqual(saved.queue.map(row => ({ ...row })), [{ brawler: "R-T", trophies: 500 }]);
+  assert.equal(saved.brawler_playstyles.rt, "survive");
   await page.getByRole("button", { name: /^Brawlers/ }).click();
   await page.getByText("Reach 500 trophies", { exact: true }).waitFor();
   await owned.check();
@@ -681,7 +737,9 @@ test("trophy push keeps the roster tied to its player and preserves combat setti
   await target.fill("495");
   await page.getByRole("button", { name: "Undo replacement" }).click();
   await waitStored(context.folder, /player_tag\s*=\s*"QQQ"/);
-  assert.equal(stored(context.folder), profile);
+  const restored = parse(stored(context.folder));
+  assert.deepEqual(restored.queue.map(row => ({ ...row })), [{ brawler: "R T", wins: 2 }]);
+  assert.equal(restored.brawler_playstyles.rt, "survive");
   await target.fill("500");
   await page.getByRole("button", { name: "Replace current queue" }).click();
   await page.getByText("Queue is up to date.", { exact: true }).waitFor();
@@ -813,7 +871,7 @@ test("catalog target edits preserve combat settings and keep an unlimited entry 
   await waitStored(context.folder, /wins\s*=\s*2/);
   const saved = require("smol-toml").parse(stored(context.folder)).queue;
   assert.equal(saved[0].wins, 2);
-  assert.equal(saved[0].style, "support");
+  assert.equal(parse(stored(context.folder)).brawler_playstyles.shelly, "support");
   assert.equal(saved[0].reach, 0.5);
   assert.equal(saved[1].matches, 0);
 });
@@ -1059,6 +1117,16 @@ test("logs stay in place after a session ends and keep focus when paging", async
     }
   }
   await newest.waitFor();
+  const feed = await viewport.boundingBox();
+  const sessionHeader = await viewport.locator(".console-session header").boundingBox();
+  const controls = await page.locator(".console-bar").boundingBox();
+  assert.ok(Math.abs(sessionHeader.y - feed.y) < 1);
+  assert.ok(Math.abs(controls.y - feed.y - feed.height) < 1);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 660));
+  await page.waitForFunction(() => {
+    const output = document.querySelector(".console-viewport");
+    return innerHeight === 660 && Math.abs(output.scrollHeight - output.clientHeight - output.scrollTop) <= 1;
+  });
   await viewport.evaluate(element => { element.scrollTop = 0; });
   await page.getByRole("button", { name: "Follow latest", pressed: false }).waitFor();
   await page.getByRole("heading", { name: "Paused view", exact: true }).waitFor();
@@ -1110,6 +1178,10 @@ test("logs stay in place after a session ends and keep focus when paging", async
   await newest.waitFor({ state: "detached" });
   await appended.waitFor();
   assert.equal(await latestError.count(), 0);
+  assert.equal(await appended.locator("mark").textContent(), "later error");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  assert.equal(await page.getByRole("searchbox", { name: "Search events" }).inputValue(), "");
+  assert.equal(await page.getByRole("searchbox", { name: "Search events" }).evaluate(el => el === document.activeElement), true);
 });
 
 test("editing the player tag supersedes a pending roster refresh in the form", async (t) => {
@@ -1187,7 +1259,7 @@ test("a late cached roster cannot interrupt a live refresh for the same account"
   assert.equal(await page.getByRole("heading", { name: "Cached player" }).count(), 0);
   await app.evaluate(() => globalThis.finishRefresh());
   await page.getByRole("heading", { name: "Live player" }).waitFor();
-  assert.deepEqual(await page.locator(".push-roster li span:first-child").allTextContents(), ["Nita"]);
+  assert.deepEqual(await page.locator(".push-roster .push-brawler").allTextContents(), ["Nita"]);
 });
 
 test("switching accounts offline restores each saved roster after restart", async (t) => {
@@ -1207,7 +1279,7 @@ test("switching accounts offline restores each saved roster after restart", asyn
   ({ app, page } = await context.launch());
   await app.evaluate(() => { globalThis.fetch = async () => { throw Error("Offline"); }; });
   await page.getByRole("button", { name: /^Push all to/ }).click();
-  const rows = page.locator(".push-roster li span:first-child");
+  const rows = page.locator(".push-roster .push-brawler");
   for (const [tag, brawler] of [["QQQ", "Nita"], ["PPY", "Bull"], ["QQQ", "Nita"]]) {
     await page.getByLabel("Player tag").fill("#" + tag);
     await rows.filter({ hasText: brawler }).waitFor();
@@ -1431,7 +1503,7 @@ test(
       db.close();
     }
     assert.deepEqual(
-      await page.locator(".push-roster li span:first-child").allTextContents(),
+      await page.locator(".push-roster .push-brawler").allTextContents(),
       ["NITA", "SHELLY"],
     );
     const saved = await page.evaluate(() =>

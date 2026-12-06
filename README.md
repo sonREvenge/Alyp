@@ -17,6 +17,8 @@ Extract the ZIP. On Windows, open `Alyp.exe`. On macOS 15 or later, move `Alyp.a
 3. In **Brawlers**, add a brawler and set a goal. To reach 1,000 trophies, enter `1000` under **Trophies** and leave **Matches** and **Wins** at `0`.
 4. On the **Dashboard**, select your device and click **Start**.
 
+In **Playstyles**, choose a default for the queue. Load your roster with your player tag and Brawl Stars API key to give individual brawlers their own styles. Choose **Default** again to make a brawler follow the queue setting.
+
 ## Credits
 
 Vision models by [AngelFireLA](https://github.com/AngelFireLA/BrawlStarsBotMaking). Brawler portraits and menu images from [PylaAI](https://github.com/PylaAI/PylaAI). Desktop UI adapted from [T3 Code](https://github.com/pingdotgg/t3code).
