@@ -118,7 +118,7 @@ export function SettingsPanel({
             {[
               ["resume_queue", "Resume unfinished queue on this device"],
               ["play_again_on_win", "Play again after a win"],
-              ["recover_game", "Open the game if it isn’t running"],
+              ["recover_game", "Open the game if it isnâ€™t running"],
               ["notify_goals", "Desktop notifications for completed goals"],
             ].map(([key, label]) => (
               <label key={key} className="checkbox-label">
@@ -358,14 +358,6 @@ export function Playstyles({ parsed, setProfile, active, busy, task, importStyle
                 <article className={key === "custom" ? "box custom-playstyle" : "box"} key={key}>
                   <h2>{title}</h2>
                   {description && <p>{description}</p>}
-                  {key.startsWith("pyla:") && (
-                    <Button variant="ghost" disabled={active || busy || queue.some(row => row.style === key)}
-                      title="Only unused playstyles can be removed" onClick={() => {
-                        const library = { ...doc.pyla_styles };
-                        delete library[title];
-                        setProfile(stringify({ ...doc, pyla_styles: library }));
-                      }}>Remove</Button>
-                  )}
                   {key === "custom" && (
                     <div className="fields">
                       {priorities.map((action, index) => (
@@ -387,23 +379,33 @@ export function Playstyles({ parsed, setProfile, active, busy, task, importStyle
                       ))}
                     </div>
                   )}
-                  <Button
-                    variant="outline"
-                    disabled={applied || active || !queue.length}
-                    onClick={() =>
-                      setProfile(
-                        stringify({
-                          ...doc,
-                          queue: queue.map((row) => ({
-                            ...row,
-                            style: key,
-                          })),
-                        }),
-                      )
-                    }
-                  >
-                    {applied ? "Applied to queue" : "Apply to queue"}
-                  </Button>
+                  <div className="tools playstyle-actions">
+                    <Button
+                      variant="outline"
+                      disabled={applied || active || !queue.length}
+                      onClick={() =>
+                        setProfile(
+                          stringify({
+                            ...doc,
+                            queue: queue.map((row) => ({
+                              ...row,
+                              style: key,
+                            })),
+                          }),
+                        )
+                      }
+                    >
+                      {applied ? "Applied to queue" : "Apply to queue"}
+                    </Button>
+                    {key.startsWith("pyla:") && (
+                      <Button variant="ghost" disabled={active || busy || queue.some(row => row.style === key)}
+                        title="Only unused playstyles can be removed" onClick={() => {
+                          const library = { ...doc.pyla_styles };
+                          delete library[title];
+                          setProfile(stringify({ ...doc, pyla_styles: library }));
+                        }}>Remove</Button>
+                    )}
+                  </div>
                 </article>
               );
             })}

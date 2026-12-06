@@ -1197,7 +1197,7 @@ input::-webkit-search-cancel-button {
   min-width: 0;
 }
 .playstyle-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  margin-top: 16px;
 }
 .playstyle-grid .box,
 .box.settings-card {
@@ -1210,7 +1210,8 @@ input::-webkit-search-cancel-button {
   align-items: flex-start;
   padding: clamp(14px, 1.6vw, 20px);
 }
-.playstyle-grid .box button {
+.playstyle-actions {
+  width: 100%;
   margin-top: auto;
 }
 .playstyle-grid .custom-playstyle {

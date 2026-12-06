@@ -340,8 +340,21 @@ test("imported playstyles stay usable after the original file is removed", async
   await dialog.getByLabel("File name", { exact: true }).fill(file);
   await dialog.getByRole("button", { name: "Open", exact: true }).click();
   const card = () => page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Right flank" }) });
+  async function checkActions() {
+    const actions = card().getByRole("button");
+    const apply = await actions.first().boundingBox();
+    const remove = await card().getByRole("button", { name: "Remove" }).boundingBox();
+    const bounds = await card().boundingBox();
+    assert.ok(apply && remove && bounds);
+    assert.ok(remove.x >= apply.x + apply.width + 7.5 || remove.y >= apply.y + apply.height + 7.5);
+    assert.ok(remove.x + remove.width <= bounds.x + bounds.width && remove.y + remove.height <= bounds.y + bounds.height);
+  }
+  await checkActions();
+  await card().evaluate(el => { el.style.width = "180px"; });
+  await checkActions();
   await card().getByRole("button", { name: "Apply to queue" }).click();
   await card().getByRole("button", { name: "Applied to queue" }).waitFor();
+  await checkActions();
   await rm(file);
   await close(app);
   ({ app, page } = await context.launch());
