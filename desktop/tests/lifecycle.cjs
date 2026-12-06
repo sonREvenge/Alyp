@@ -1123,9 +1123,13 @@ test("logs stay in place after a session ends and keep focus when paging", async
   assert.ok(Math.abs(sessionHeader.y - feed.y) < 1);
   assert.ok(Math.abs(controls.y - feed.y - feed.height) < 1);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 660));
+  await page.waitForFunction(previousHeight => {
+    const output = document.querySelector(".console-viewport");
+    return innerWidth === 900 && output.clientHeight !== previousHeight;
+  }, feed.height);
   await page.waitForFunction(() => {
     const output = document.querySelector(".console-viewport");
-    return innerHeight === 660 && Math.abs(output.scrollHeight - output.clientHeight - output.scrollTop) <= 1;
+    return Math.abs(output.scrollHeight - output.clientHeight - output.scrollTop) <= 1;
   });
   await viewport.evaluate(element => { element.scrollTop = 0; });
   await page.getByRole("button", { name: "Follow latest", pressed: false }).waitFor();
@@ -1359,7 +1363,16 @@ test(
     await close(app);
 
     const relocated = path.join(context.folder, "Moved Alyp");
-    await rename(installation, relocated);
+    const deadline = Date.now() + 3000;
+    for (;;) {
+      try {
+        await rename(installation, relocated);
+        break;
+      } catch (error) {
+        if (process.platform !== "win32" || error.code !== "EPERM" || Date.now() >= deadline) throw error;
+        await delay(100);
+      }
+    }
     portableExe = path.join(relocated, executable);
     ({ app, page } = await context.launch({ portableExe, portableStorage: true }));
     await page.getByRole("heading", { name: /, Portable player$/ }).waitFor();
