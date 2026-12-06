@@ -1,4 +1,7 @@
+import onnxruntime as ort
+
 from . import inference_runtime
+from .inference_runtime import PROVIDERS
 
 from rapidocr_onnxruntime.cal_rec_boxes import CalRecBoxes
 from rapidocr_onnxruntime.ch_ppocr_det import TextDetector
@@ -20,7 +23,14 @@ class LobbyOCR(RapidOCR):
         self.use_rec = True
         self.use_cls = False
         self.text_cls = None
-        limits = {"intra_op_num_threads": threads, "inter_op_num_threads": 1}
+        available = ort.get_available_providers()
+        cuda = PROVIDERS["cuda"] in available
+        limits = {
+            "intra_op_num_threads": threads,
+            "inter_op_num_threads": 1,
+            "use_cuda": cuda,
+            "use_dml": not cuda and PROVIDERS["dml"] in available,
+        }
         self.text_det = TextDetector({**config["Det"], **limits})
         self.text_rec = TextRecognizer({**config["Rec"], **limits})
         self.load_img = LoadImage()
