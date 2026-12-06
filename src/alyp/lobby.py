@@ -29,7 +29,15 @@ class Word:
 class Reader:
     def __init__(self, threads=2):
         self.threads = min(3, threads, available_cpu_count())
+        self.vision_provider = None
+        self.accelerator = None
         self.release()
+
+    def use_provider(self, provider):
+        if provider != self.vision_provider:
+            self.vision_provider = provider
+            self.accelerator = provider if provider in ("CUDAExecutionProvider", "DmlExecutionProvider") else None
+            self.engine = None
 
     def release(self):
         self.engine = None
@@ -59,11 +67,20 @@ class Reader:
             if small.shape == shape and hashlib.sha256(np.ascontiguousarray(small)).digest() == digest:
                 self.previous = small.copy() if small is image else small
                 return self.words
-        if self.engine is None:
-            from .ocr import LobbyOCR
+        from .ocr import INFERENCE_ERRORS, LobbyOCR
 
+        try:
+            if self.engine is None:
+                self.engine = LobbyOCR(self.threads, self.accelerator) if self.accelerator else LobbyOCR(self.threads)
+            rows, _ = self.engine(small)
+        except INFERENCE_ERRORS:
+            if self.accelerator is None:
+                raise
+            self.accelerator = None
+            self.engine = None
+        if self.engine is None:
             self.engine = LobbyOCR(self.threads)
-        rows, _ = self.engine(small)
+            rows, _ = self.engine(small)
         words = []
         for corners, text, confidence in rows or ():
             if float(confidence) >= 0.55:

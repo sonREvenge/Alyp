@@ -289,6 +289,7 @@ def run(
                         reader = Reader(settings.ocr_threads)
                         menus = MenuProgress(reader, settings, matches, selection_confirmed, history_busy)
                     reported_provider = vision.provider
+                    reader.use_provider(reported_provider)
                     notify(Update(None, f"Vision ready ({reported_provider})", []))
                     if interrupted() or time.monotonic() - last_focus >= 1:
                         continue
@@ -387,6 +388,7 @@ def run(
                     vision_ms = round((time.perf_counter() - vision_start) * 1000, 2)
                 if reported_provider != vision.provider:
                     reported_provider = vision.provider
+                    reader.use_provider(reported_provider)
                     notify(Update(None, "GPU inference unavailable. Switched to CPU.", []))
                 if interrupted():
                     continue
