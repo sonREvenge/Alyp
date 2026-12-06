@@ -98,7 +98,8 @@ def replay(args):
         database = files.enter_context(closing(sqlite3.connect(":memory:")))
         initialize_history(database)
         matches = Matches(settings.queue, database)
-        menus = MenuProgress(Reader(settings.ocr_threads), settings, matches)
+        reader = Reader(settings.ocr_threads)
+        menus = MenuProgress(reader, settings, matches)
         controls = CombatControls(settings.controls)
         touch = SimulatedTouch()
         first_stamp = None
@@ -162,6 +163,7 @@ def replay(args):
                 if matches.complete or menus.lobby.selecting or network_panel
                 else vision.analyze(frame, settings.confidence, battle_only=True, captured_at=captured_at)
             )
+            reader.use_provider(vision.provider)
             h, w = frame.shape[:2]
             labels = {obj.label for obj in objects}
             in_battle = "player" in labels and menus.classify(frame, now, combat="enemy" in labels, player_visible=True) is None
