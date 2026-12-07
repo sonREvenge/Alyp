@@ -1117,16 +1117,21 @@ test("logs stay in place after a session ends and keep focus when paging", async
     }
   }
   await newest.waitFor();
-  const feed = await viewport.boundingBox();
-  const sessionHeader = await viewport.locator(".console-session header").boundingBox();
-  const controls = await page.locator(".console-bar").boundingBox();
-  assert.ok(Math.abs(sessionHeader.y - feed.y) < 1);
-  assert.ok(Math.abs(controls.y - feed.y - feed.height) < 1);
+  const layout = await viewport.evaluate(output => {
+    const feed = output.getBoundingClientRect();
+    return {
+      headerOffset: output.querySelector(".console-session header").getBoundingClientRect().top - feed.top,
+      footerGap: output.parentElement.querySelector(".console-bar").getBoundingClientRect().top - feed.bottom,
+      height: output.clientHeight,
+    };
+  });
+  assert.ok(Math.abs(layout.headerOffset) < 1);
+  assert.ok(Math.abs(layout.footerGap) < 1);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 660));
   await page.waitForFunction(previousHeight => {
     const output = document.querySelector(".console-viewport");
     return innerWidth === 900 && output.clientHeight !== previousHeight;
-  }, feed.height);
+  }, layout.height);
   await page.waitForFunction(() => {
     const output = document.querySelector(".console-viewport");
     return Math.abs(output.scrollHeight - output.clientHeight - output.scrollTop) <= 1;
