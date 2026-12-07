@@ -314,6 +314,27 @@ export function Logs({
 }
 
 const ConsoleSessions = React.memo(function ConsoleSessions({ rows, search }) {
+  const groups = React.useRef(null);
+  useLayoutEffect(() => {
+    const root = groups.current.parentElement;
+    const sections = Array.from(groups.current.children);
+    let current;
+    function pinSession() {
+      const top = root.getBoundingClientRect().top;
+      const next = sections.find(section => section.lastElementChild.getBoundingClientRect().bottom > top);
+      if (current === next) return;
+      current?.removeAttribute("data-current");
+      next?.setAttribute("data-current", "");
+      current = next;
+    }
+    pinSession();
+    const observer = new IntersectionObserver(pinSession, { root });
+    for (const section of sections) observer.observe(section.lastElementChild);
+    return () => {
+      observer.disconnect();
+      current?.removeAttribute("data-current");
+    };
+  }, [rows]);
   const highlight = React.useMemo(
     () => search ? new RegExp("(" + RegExp.escape(search) + ")", "iu") : null,
     [search],
@@ -341,7 +362,7 @@ const ConsoleSessions = React.memo(function ConsoleSessions({ rows, search }) {
   }
 
   return (
-    <div className="console-sessions">
+    <div className="console-sessions" ref={groups}>
       {sessions.map((session, i) => (
         <section key={session.key + i} className="console-session">
           <header>

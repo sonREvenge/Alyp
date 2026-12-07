@@ -171,6 +171,15 @@ class MenuProgress:
         self.ocr_ms = round((time.perf_counter() - started) * 1000, 2)
         return words
 
+    def read_trophies(self, frame, words):
+        region = self.settings.trophy_region
+        value = trophy_count(words, region)
+        if value is None and frame is not None:
+            started = time.perf_counter()
+            value = self.reader.read_trophy_region(frame, region)
+            self.ocr_ms += round((time.perf_counter() - started) * 1000, 2)
+        return value
+
     def note_intro(self, words):
         if self.game_mode == "auto":
             hud = " ".join(w.text for w in words if w.point[0] < 0.35 and w.point[1] < 0.18)
@@ -445,7 +454,7 @@ class MenuProgress:
             if friendly or brawler_key(self.lobby.selected) != brawler_key(brawler):
                 self.matches.pending_trophies = None
             else:
-                value = trophy_count(words, self.settings.trophy_region)
+                value = self.read_trophies(frame, words)
                 first_seen = previous_trophies[1] if previous_trophies and previous_trophies[0] == match_id else now
                 if value is not None and previous_trophies == (match_id, first_seen, value) and can_act():
                     self._save(self.matches.confirm_trophies_after_match, value)
@@ -503,13 +512,14 @@ class MenuProgress:
             and (not entry.brawler or brawler_key(self.lobby.selected or "") == brawler_key(entry.brawler))
             and (entry.trophies or entry.brawler and not self.matches.trophy_recorded)
         ):
-            value = trophy_count(words, self.settings.trophy_region)
+            value = self.read_trophies(frame, words)
             sample = (self.matches.index, value)
             if value is None or sample != self.trophy_sample:
                 self.trophy_sample = sample
                 if entry.trophies or value is not None:
                     self.state = (
-                        "Trophy counter not found" if value is None else "Reading trophies"
+                        "Cannot read trophies. Check the trophy counter region in Settings."
+                        if value is None else "Reading trophies"
                     )
                     return False
             elif allowed and can_act():

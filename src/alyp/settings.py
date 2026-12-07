@@ -281,6 +281,7 @@ class Settings:
             left, top, right, bottom = bounds
             if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
                 raise ValueError("Invalid image region")
+        self.trophy_region = tuple(self.trophy_region)
         if not isinstance(self.controls, dict) or set(self.controls) != set(
             DEFAULT_CONTROLS
         ):

@@ -368,11 +368,11 @@ function RosterStyles({ stats, rules, library, disabled, openRoster, onChange })
               );
             })}
           </ul>
-          {last > 0 && <div className="tools roster-style-pages">
-            <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
+          {last > 0 && <nav className="tools roster-style-pages" aria-label="Brawler pages">
+            <span aria-live="polite">{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
             <IconButton icon={ChevronLeft} label="Previous brawlers" disabled={!current} onClick={() => setPage(current - 1)} />
             <IconButton icon={ChevronRight} label="Next brawlers" disabled={current === last} onClick={() => setPage(current + 1)} />
-          </div>}
+          </nav>}
         </>
       )}
     </section>

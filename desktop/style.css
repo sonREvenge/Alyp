@@ -1465,7 +1465,7 @@ input::-webkit-search-cancel-button {
 }
 .style-entries li > :is(img, svg) { grid-row: span 2; justify-self: center; border-radius: 6px; }
 .style-entry-name { overflow-wrap: anywhere; font-weight: 500; }
-.roster-style-pages { justify-content: flex-end; }
+.roster-style-pages { justify-content: flex-end; margin-top: 12px; }
 .style-entries [data-slot="select-trigger"] { width: 100%; min-width: 0; }
 @container (max-width: 640px) {
   .style-layout { grid-template-columns: 1fr; }
@@ -2518,10 +2518,8 @@ th {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+.console-session { display: contents; }
 .console-session header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2531,6 +2529,11 @@ th {
   border-bottom: 1px solid var(--border);
   background: var(--card);
   font-size: 12px;
+}
+.console-session[data-current] header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .console-session header > span {
   display: inline-flex;

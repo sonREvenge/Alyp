@@ -1,6 +1,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
+from math import ceil
 
 import cv2
 
@@ -43,6 +44,7 @@ class Reader:
         self.previous = None
         self.signature = None
         self.words = ()
+        self.trophy_key = self.trophy_value = None
 
     def suspend(self, low_memory):
         if self.previous is not None:
@@ -66,12 +68,38 @@ class Reader:
             if small.shape == shape and pixel_digest(small) == digest:
                 self.previous = small.copy() if small is image else small
                 return self.words
+        self.words = self._recognize(small)
+        self.previous = small.copy() if small is image else small
+        return self.words
+
+    def read_trophy_region(self, image, region):
+        h, w = image.shape[:2]
+        left, top, right, bottom = region
+        x, y = int(left * w), int(top * h)
+        crop = image[y:ceil(bottom * h), x:ceil(right * w)]
+        ch, cw = crop.shape[:2]
+        key = (region, w, h, pixel_digest(crop))
+        if key != self.trophy_key:
+            scale = min(3, 1440 / h, 960 / cw)
+            zoom = cv2.resize(crop, (max(1, round(cw * scale)), max(1, round(ch * scale))))
+            zh, zw = zoom.shape[:2]
+            margin = 16
+            padded = cv2.copyMakeBorder(zoom, margin, margin, margin, margin, cv2.BORDER_CONSTANT)
+            dx, dy = cw / (w * zw), ch / (h * zh)
+            area = (x / w - margin * dx, y / h - margin * dy,
+                    padded.shape[1] * dx, padded.shape[0] * dy)
+            words = self._recognize(padded, area)
+            self.trophy_value = trophy_count(words, region)
+            self.trophy_key = key
+        return self.trophy_value
+
+    def _recognize(self, image, area=(0, 0, 1, 1)):
         from .ocr import INFERENCE_ERRORS, LobbyOCR
 
         try:
             if self.engine is None:
                 self.engine = LobbyOCR(self.threads, self.accelerator) if self.accelerator else LobbyOCR(self.threads)
-            rows, _ = self.engine(small)
+            rows, _ = self.engine(image)
         except INFERENCE_ERRORS:
             if self.accelerator is None:
                 raise
@@ -79,18 +107,18 @@ class Reader:
             self.engine = None
         if self.engine is None:
             self.engine = LobbyOCR(self.threads)
-            rows, _ = self.engine(small)
+            rows, _ = self.engine(image)
         words = []
+        h, w = image.shape[:2]
+        left, top, width, height = area
         for corners, text, confidence in rows or ():
             if float(confidence) >= 0.55:
                 xs, ys = zip(*corners)
-                h, w = small.shape[:2]
-                point = sum(xs) / (4 * w), sum(ys) / (4 * h)
-                bounds = min(xs) / w, min(ys) / h, max(xs) / w, max(ys) / h
+                point = left + width * sum(xs) / (4 * w), top + height * sum(ys) / (4 * h)
+                bounds = (left + width * min(xs) / w, top + height * min(ys) / h,
+                          left + width * max(xs) / w, top + height * max(ys) / h)
                 words.append(Word(normalize(text), point, bounds))
-        self.previous = small.copy() if small is image else small
-        self.words = tuple(words)
-        return self.words
+        return tuple(words)
 
 
 def find(words, values, bounds=(0, 0, 1, 1)):
