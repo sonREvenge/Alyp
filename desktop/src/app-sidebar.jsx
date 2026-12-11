@@ -40,6 +40,7 @@ export function AppSidebar({ page, navigate, toggle, showDancer, background, onE
         className={sidebarMenuButtonVariants()}
         data-slot="sidebar-menu-button"
         data-active={active}
+        aria-keyshortcuts={key === "settings" ? "Control+, Meta+," : undefined}
         aria-current={active ? (page === key ? "page" : "location") : undefined}
         onClick={() => navigate(key)}
       >

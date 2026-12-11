@@ -35,9 +35,17 @@ function command(args) {
 class Engine {
   queue = [];
   child = null;
-  constructor({ resolveCommand = command, shutdownTimeout = 10000, environment = {} } = {}) {
+  probe = null;
+  providers = null;
+  sequence = 0;
+  hasSession = false;
+  completed = null;
+  idleTimer = null;
+  retiring = null;
+  constructor({ resolveCommand = command, shutdownTimeout = 10000, idleTimeout = 60000, environment = {} } = {}) {
     this.resolveCommand = resolveCommand;
     this.shutdownTimeout = shutdownTimeout;
+    this.idleTimeout = idleTimeout;
     this.environment = environment;
     this.closed = false;
     this.closing = null;
@@ -93,20 +101,82 @@ class Engine {
   }
   request(data) {
     if (this.closed) return Promise.reject(Error("The engine is closing"));
-    return new Promise((resolve, reject) => {
+    this.sequence++;
+    const reply = new Promise((resolve, reject) => {
       const line = JSON.stringify(data) + "\n";
       if (!this.child) this.open();
       if (this.failure) throw this.failure;
       this.queue.push({ resolve, reject });
       this.child.stdin.write(line);
     });
+    if (!["start", "stop", "state", "botStop"].includes(data.cmd)) return reply;
+    return reply.then(status => this.sessionStatus(data, status));
+  }
+  sessionStatus(request, status) {
+    if (request.cmd === "start" || request.cmd === "botStop") this.hasSession = true;
+    if (status.active || !this.idleTimer) this.scheduleRelease();
+    if (request.cmd === "botStop") return status;
+    if (status.active || request.cmd === "start" || this.completed?.serial !== request.serial) {
+      this.completed = null;
+    }
+    if (!this.completed || request.cmd !== "state" || status.failed || status.state !== "Ready") return status;
+    const last = { ...this.completed.status };
+    if (request.queue_revision === last.queue_revision) delete last.queue;
+    if (!request.preview || request.cursor === last.preview_cursor) delete last.image;
+    return last;
+  }
+  scheduleRelease() {
+    if (this.closed || !this.hasSession) return;
+    if (this.idleTimer) this.idleTimer.refresh();
+    else this.idleTimer = setTimeout(() => this.releaseIdleSession(), this.idleTimeout).unref();
+  }
+  async releaseIdleSession() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    const child = this.child;
+    if (this.closed || !this.hasSession || !child || this.failure) return;
+    if (this.queue.length) return this.scheduleRelease();
+    const pending = this.request({ cmd: "completedSession" });
+    const sequence = this.sequence;
+    const session = await pending.catch(() => null);
+    if (this.closed || this.child !== child) return;
+    if (!session || this.sequence !== sequence) return this.scheduleRelease();
+    if (session.status) this.completed = session;
+    this.hasSession = false;
+    this.child = null;
+    this.retiring = this.stopChild(child);
+  }
+  inferenceDevices() {
+    if (this.closed) return Promise.reject(Error("The engine is closing"));
+    if (this.providers) return this.providers;
+    const probe = new Engine({
+      resolveCommand: this.resolveCommand,
+      environment: this.environment,
+      shutdownTimeout: Math.min(this.shutdownTimeout, 1000),
+    });
+    this.probe = probe;
+    this.providers = probe.request({ cmd: "inferenceDevices" })
+      .finally(async () => {
+        await probe.close();
+        this.probe = null;
+      })
+      .catch(error => {
+        this.providers = null;
+        throw error;
+      });
+    return this.providers;
   }
   close({ grace = this.shutdownTimeout } = {}) {
     this.closed = true;
+    clearTimeout(this.idleTimer);
+    this.completed = null;
+    const probe = this.probe?.close({ grace: Math.min(grace, 1000) });
     if (!this.closing) {
       this.closing = this.child
         ? this.stopChild(this.child, grace)
         : Promise.resolve();
+      if (probe) this.closing = Promise.all([this.closing, probe]);
+      if (this.retiring) this.closing = Promise.all([this.closing, this.retiring]);
     } else if (this.child) {
       this.stopping.get(this.child)?.shorten(grace);
     }

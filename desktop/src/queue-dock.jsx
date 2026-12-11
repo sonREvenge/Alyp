@@ -191,7 +191,7 @@ export function QueueDock({
           <span className="muted queue-progress">{progress}</span>
         )}
         <div className="tools">
-          {editing !== null && (
+          {!active && editing !== null && (
             <Button
               size="sm"
               variant="outline"
@@ -202,14 +202,15 @@ export function QueueDock({
               Done editing
             </Button>
           )}
-          {onSort && (
+          {!active && onSort && (
             <Popover open={sortOpen && !locked} onOpenChange={setSortOpen}>
               <PopoverTrigger
-                render={<Button size="sm" variant="ghost-muted" />}
+                render={<Button size="sm" variant="ghost-muted" className="queue-tool"
+                  aria-label="Sort queue" title="Sort queue" />}
                 disabled={locked}
               >
                 <ArrowDownUp />
-                Sort queue
+                <span>Sort queue</span>
               </PopoverTrigger>
               <PopoverPopup aria-label="Sort queue by trophies">
                 <div className="grid gap-1 p-1">
@@ -234,22 +235,27 @@ export function QueueDock({
               </PopoverPopup>
             </Popover>
           )}
-          <Button
-            ref={load}
-            size="sm"
-            variant="ghost-muted"
-            onClick={onLoad}
-            disabled={locked}
-          >
-            <FolderOpen />
-            Load queue
-          </Button>
+          {!active && (
+            <Button
+              ref={load}
+              className="queue-tool"
+              title="Load queue"
+              aria-label="Load queue"
+              size="sm"
+              variant="ghost-muted"
+              onClick={onLoad}
+              disabled={locked}
+            >
+              <FolderOpen />
+              <span>Load queue</span>
+            </Button>
+          )}
           {onManage && (
             <Button size="sm" variant="ghost-muted" onClick={onManage}>
               Open Brawlers
             </Button>
           )}
-          {onClear && (
+          {!active && onClear && (
             <Button
               size="sm"
               variant="ghost-muted"

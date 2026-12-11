@@ -1,6 +1,6 @@
 {
   "name": "alyp-desktop",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -8,7 +8,8 @@
     "start": "electron .",
     "setup": "node node_modules/electron/install.js",
     "package:win": "node package.mjs",
-    "test": "node --test --test-concurrency=1 tests/engine.cjs tests/file-browser.cjs tests/workspace-store.cjs tests/workspace.cjs tests/lifecycle.cjs tests/launcher.cjs tests/history.cjs"
+    "test:headless": "node --test --test-concurrency=1 tests/engine.cjs tests/file-browser.cjs tests/workspace-store.cjs tests/renderer-logic.cjs tests/launcher.cjs",
+    "test": "npm run test:headless && node --test --test-concurrency=1 tests/workspace.cjs tests/lifecycle.cjs tests/history.cjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

@@ -200,7 +200,7 @@ def video_pixels(frame, reformatter=None, limit=0):
     plane = image.planes[0]
     if plane.line_size <= 0:
         return image.to_ndarray()
-    return bgr_plane(plane, image.width, image.height, plane.line_size)
+    return bgr_plane(memoryview(plane).toreadonly(), image.width, image.height, plane.line_size)
 
 
 def _stream_process(command, *, stdin=None, stderr=subprocess.DEVNULL):

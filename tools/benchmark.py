@@ -1,10 +1,13 @@
 import argparse
 import json
 import math
+import os
 import platform
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import cv2
 import numpy as np
@@ -47,6 +50,7 @@ def images(source):
         image = read_image(source)
         if image is None:
             raise ValueError("Could not read image")
+        image.flags.writeable = False
         while True:
             yield Sample(image, None, None, settings)
     if extension == ".zip":
@@ -69,10 +73,13 @@ def images(source):
                              event.get("showdown_hud") is True)
         return
     import av
+    from av.video.reformatter import VideoReformatter
+    from alyp.android import video_pixels
 
     with av.open(str(source)) as media:
+        reformatter = VideoReformatter()
         for frame in media.decode(video=0):
-            yield Sample(frame.to_ndarray(format="bgr24"), frame.time, frame.time, settings)
+            yield Sample(video_pixels(frame, reformatter), frame.time, frame.time, settings)
 
 
 def timeline(source, pan, input_fps):
@@ -160,6 +167,7 @@ def main():
     parser.add_argument("--models", type=Path, help="Use the ONNX models and labels in this directory")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--low-memory-cpu", action="store_true")
+    parser.add_argument("--gpu-fp16", action="store_true")
     parser.add_argument("--frames", type=int, default=120)
     parser.add_argument("--input-fps", type=float, help="Simulate a fixed recording rate for video without timestamps")
     parser.add_argument("--warmup", type=int, default=3)
@@ -200,10 +208,11 @@ def main():
     elif args.cached_image:
         workload = "cached_image"
     cv2.setNumThreads(1)
-    vision = Vision(args.provider, args.models, threads=args.threads, low_memory_cpu=args.low_memory_cpu)
+    options = dict(threads=args.threads, low_memory_cpu=args.low_memory_cpu, gpu_fp16=args.gpu_fp16)
+    vision = Vision(args.provider, args.models, **options)
     frames = timeline(args.source, args.pan, args.input_fps)
     if args.verify_terrain:
-        reference = Vision(args.provider, args.models, threads=args.threads, low_memory_cpu=args.low_memory_cpu)
+        reference = Vision(args.provider, args.models, **options)
         try:
             comparison = verify_terrain(vision, reference, frames, args.warmup, args.frames)
         except ValueError as error:
@@ -215,8 +224,14 @@ def main():
     wall, inference, decisions = [], [], []
     cpu = 0
     timed_frames = terrain_frames = 0
+    duplicate = None
     for index, sample in enumerate(frames):
         captured_at, frame = sample.captured, sample.frame
+        if args.cached_image and index % 2:
+            if duplicate is None:
+                duplicate = frame.copy()
+                duplicate.flags.writeable = False
+            frame = duplicate
         if still and not (args.pan or args.cached_image):
             vision.cache.clear()
         start, cpu_start = time.perf_counter_ns(), time.process_time_ns()
@@ -245,6 +260,7 @@ def main():
     result = {
         "os": platform.system(),
         "provider": vision.provider,
+        "pose_models": dict(vision.pose_files),
         "terrain_model": vision.terrain_model,
         "requested_cpu_threads": args.threads,
         "cpu_thread_budget": vision.threads,
@@ -266,6 +282,7 @@ def main():
         result["rss_after_model_load_mib"] = round(loaded_rss / 2**20, 2)
         result["highest_sampled_rss_mib"] = round(peak_rss / 2**20, 2)
         memory = process.memory_info()
+        result["process_threads"] = process.num_threads()
         if hasattr(memory, "peak_wset"):
             result["process_peak_working_set_mib"] = round(memory.peak_wset / 2**20, 2)
             result["process_private_bytes_mib"] = round(memory.private / 2**20, 2)

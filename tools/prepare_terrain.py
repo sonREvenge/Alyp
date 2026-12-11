@@ -4,35 +4,77 @@ from tempfile import NamedTemporaryFile
 
 import onnx
 from onnx import TensorProto, external_data_helper, helper
+from onnxruntime.transformers.float16 import convert_float_to_float16
+from onnxruntime.transformers.onnx_model import OnnxModel
 
 
 def cpu_graph(graph):
-    logits = graph.node[-4].input[0]
-    del graph.node[-4:]
-    graph.node.extend([
-        helper.make_node("ReduceMax", [logits], ["maximum"], axes=[1], keepdims=1),
-        helper.make_node("Sub", [logits, "maximum"], ["shifted"]),
-        helper.make_node("Exp", ["shifted"], ["exponentials"]),
-        helper.make_node("ReduceSum", ["exponentials", "class_axis"], ["denominator"], keepdims=0),
-        helper.make_node("Reciprocal", ["denominator"], ["confidence"]),
-        helper.make_node("ArgMax", [logits], ["winner"], axis=1, keepdims=0),
-        helper.make_node("Cast", ["winner"], ["class_ids"], to=TensorProto.UINT8),
-    ])
-    graph.initializer.append(helper.make_tensor("class_axis", TensorProto.INT64, [1], [1]))
+    resize = graph.node[-5]
+    if resize.op_type != "Resize":
+        raise ValueError("Missing terrain upsampling stage")
+    head = next(i for i, node in enumerate(graph.node) if resize.input[0] in node.output)
+    del graph.node[head + 1:]
+    graph.node[head].output[0] = "logits"
+    del graph.output[:]
+    graph.output.append(helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 14, 60, 104]))
 
 
-def directml_graph(graph):
-    shape = [dimension.dim_value for dimension in graph.output[0].type.tensor_type.shape.dim]
-    graph.node.extend([
-        helper.make_node("GreaterOrEqual", ["confidence", "threshold"], ["confident"]),
-        helper.make_node("Where", ["confident", "class_ids", "unknown"], ["mask"]),
-    ])
+def mask_constants(graph):
     graph.initializer.extend([
         helper.make_tensor("threshold", TensorProto.FLOAT, [], [0.55]),
         helper.make_tensor("unknown", TensorProto.UINT8, [], [255]),
     ])
+
+
+def directml_graph(graph):
+    shape = [dimension.dim_value for dimension in graph.output[0].type.tensor_type.shape.dim]
+    mask_constants(graph)
+    graph.node.extend([
+        helper.make_node("GreaterOrEqual", ["confidence", "threshold"], ["confident"]),
+        helper.make_node("Where", ["confident", "class_ids", "unknown"], ["mask"]),
+    ])
     del graph.output[:]
     graph.output.append(helper.make_tensor_value_info("mask", TensorProto.UINT8, shape))
+
+
+def tiled_terrain(graph):
+    cpu_graph(graph)
+    mask_constants(graph)
+    graph.initializer.extend([
+        helper.make_tensor("upscale", TensorProto.FLOAT, [4], [1, 1, 8, 8]),
+        helper.make_tensor("logit_axis", TensorProto.INT64, [1], [2]),
+        helper.make_tensor("mask_axis", TensorProto.INT64, [1], [1]),
+    ])
+
+    def rows(name, source, start, end, axis):
+        bounds = [name + "_start", name + "_end"]
+        for label, value in zip(bounds, (start, end)):
+            graph.initializer.append(helper.make_tensor(label, TensorProto.INT64, [1], [value]))
+        graph.node.append(helper.make_node("Slice", [source, *bounds, axis], [name]))
+        return name
+
+    bands = []
+    for start in range(0, 60, 20):
+        band = f"band_{start}"
+        end = min(start + 21, 60)
+        logits = rows(band + "_logits", "logits", start, end, "logit_axis")
+        resized, scores, confidence, indices, classes, certain, mask = (
+            f"{band}_{part}" for part in ("resized", "scores", "confidence", "indices", "classes", "certain", "mask")
+        )
+        graph.node.extend([
+            helper.make_node("Resize", [logits, "", "upscale"], [resized], mode="linear",
+                             coordinate_transformation_mode="half_pixel"),
+            helper.make_node("Softmax", [resized], [scores], axis=1),
+            helper.make_node("ReduceMax", [scores], [confidence], axes=[1], keepdims=0),
+            helper.make_node("ArgMax", [scores], [indices], axis=1, keepdims=0),
+            helper.make_node("Cast", [indices], [classes], to=TensorProto.UINT8),
+            helper.make_node("GreaterOrEqual", [confidence, "threshold"], [certain]),
+            helper.make_node("Where", [certain, classes, "unknown"], [mask]),
+        ])
+        height = (end - start) * 8
+        bands.append(rows(band, mask, 4 if start else 0, height - 4 if end < 60 else height, "mask_axis"))
+    graph.node.append(helper.make_node("Concat", bands, ["mask"], axis=1))
+    graph.output[0].CopyFrom(helper.make_tensor_value_info("mask", TensorProto.UINT8, [1, 480, 832]))
 
 
 def packed_input(graph):
@@ -90,9 +132,16 @@ def main():
         if name == "terrain":
             save_variant(folder / "terrain_cpu.onnx", filename, source, cpu_graph)
             save_variant(folder / "terrain_dml.onnx", filename, source, directml_graph)
-            save_variant(folder / "terrain_bgr.onnx", filename, source, directml_graph, packed_input)
+            save_variant(folder / "terrain_bgr.onnx", filename, source, tiled_terrain, packed_input)
         else:
             save_variant(folder / f"{name}_bgr.onnx", filename, source, packed_input)
+            model = convert_float_to_float16(onnx.load_model_from_string(source), keep_io_types=True)
+            OnnxModel(model).topological_sort()
+            onnx.checker.check_model(model)
+            half = model.SerializeToString()
+            target = folder / f"{name}_fp16.onnx"
+            target.write_bytes(half)
+            save_variant(folder / f"{name}_fp16_bgr.onnx", target.name, half, packed_input)
 
 
 if __name__ == "__main__":

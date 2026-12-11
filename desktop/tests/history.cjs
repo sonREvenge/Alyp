@@ -152,6 +152,8 @@ test(
         INSERT INTO matches(id,ended,run,brawler,outcome) VALUES(10009,'2026-01-03','c','Nita','win');
       `);
       await page.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.getByRole("columnheader", { name: "Trophies", exact: true }).waitFor();
+      await page.getByText("-8", { exact: true }).and(page.locator('[aria-label="198 to 190 trophies"]')).waitFor();
       const filterButton = page.getByRole("button", { name: /^Filters/ });
       assert.equal(await filterButton.getAttribute("aria-expanded"), "false");
       await filterButton.click();
@@ -195,6 +197,7 @@ test(
       await page.getByRole("button", { name: "Refresh", exact: true }).click();
       await page.getByRole("columnheader", { name: "Game mode", exact: true }).waitFor();
       await page.getByRole("cell", { name: "Duo Showdown", exact: true }).waitFor();
+      await page.getByRole("columnheader", { name: "Trophies", exact: true }).waitFor({ state: "detached" });
       await browser.send("Emulation.setDeviceMetricsOverride", {
         width: 780, height: 590, deviceScaleFactor: 1, mobile: false,
       });
@@ -377,6 +380,7 @@ test(
       }
       await views.getByRole("button", { name: "Matches", exact: true }).click();
       const details = page.getByRole("button", { name: "View Pyla match details for Barley", exact: true });
+      await page.getByText("≈+8", { exact: true }).waitFor();
       await details.click();
       const match = page.getByRole("dialog", { name: "Pyla match details", exact: true });
       for (const text of ["Estimated trophy change", "+8", "420", "Support", "11"]) {

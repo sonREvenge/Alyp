@@ -1,8 +1,10 @@
 ﻿import React, { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileInput, Gamepad2, Info, ListFilter, RefreshCw, Search, Trophy } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileInput, Gamepad2, Info, ListFilter, RefreshCw, Trophy } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
+import { SearchField } from "../ui/SearchField";
+import { useScrollEdges } from "./scroll-edges";
 import { Dropdown } from "./dropdown";
 import { DateField } from "./date-field";
 import { BrawlerHistory } from "./history-brawlers";
@@ -10,7 +12,7 @@ import { TrophyHistory } from "./trophy-history";
 import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
 import { recordedDuration, recordedTime, tableTime } from "./history-time";
-import { matchResult } from "./history-result";
+import { matchResult, trophyChange } from "./history-result";
 import { brawlersByKey } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { gameModes } from "./profile";
@@ -67,7 +69,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
   const [importMessage, setImportMessage] = useState("");
   const [showTrophies, setShowTrophies] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
-  const results = useRef(null);
+  const [results, edges] = useScrollEdges(loading ? null : data);
   const snapshot = useRef(null);
   const requestedName = useRef("");
   const searchField = useRef(null);
@@ -141,6 +143,11 @@ export function History({ request, busy, exportHistory, importHistory }) {
     ? Math.max(1, Math.ceil(data.row_total / data.limit))
     : 1;
   const showGameModes = Boolean(data?.game_modes?.length || filters.game_mode !== "all");
+  const changes = React.useMemo(() => data?.view === "matches" ? data.rows.map((_, index) =>
+    trophyChange(data.match_trophies?.[index], data.pyla_details?.[index])
+  ) : [], [data]);
+  const showChanges = changes.some(Boolean);
+  const updating = loading && data?.view === filters.view && data.total > 0;
   const hasFilter =
     filters.name.trim() ||
     filters.account !== null ||
@@ -193,18 +200,14 @@ export function History({ request, busy, exportHistory, importHistory }) {
               ))}
             </div>
             <div className="tools history-search-tools">
-              <label className="history-search">
-                <Search size={15} aria-hidden="true" />
-                <input
-                  ref={searchField}
-                  type="search"
-                  aria-label="Filter by brawler"
-                  placeholder="Filter by brawler"
-                  maxLength={80}
-                  value={filters.name}
-                  onChange={(e) => filter("name", e.target.value)}
-                />
-              </label>
+              <SearchField
+                className="history-search"
+                inputRef={searchField}
+                label="Filter by brawler"
+                maxLength={80}
+                value={filters.name}
+                onChange={value => filter("name", value)}
+              />
               {filters.view === "brawlers" && (
                 <label className="history-sort">
                   <span className="sr-only">Sort brawlers</span>
@@ -278,8 +281,9 @@ export function History({ request, busy, exportHistory, importHistory }) {
           </div>
         </>
       )}
-      <div className="history-results" ref={results} role="region" aria-label="History results" tabIndex={0}>
-        {loading ? (
+      <div className="history-results overflow-fade" ref={results} role="region" aria-label="History results"
+        data-overflow-end={edges.end} inert={updating} tabIndex={0}>
+        {loading && !updating ? (
           <PanelState loading>Loading matches…</PanelState>
         ) : error ? (
           <PanelState error>{error}</PanelState>
@@ -318,7 +322,8 @@ export function History({ request, busy, exportHistory, importHistory }) {
             <table>
               <thead>
                 <tr>
-                  {["Brawler", "Ended (UTC)", "Result", ...(showGameModes ? ["Game mode"] : []), "Duration"].map(
+                  {["Brawler", "Ended (UTC)", "Result", ...(showChanges ? ["Trophies"] : []),
+                    ...(showGameModes ? ["Game mode"] : []), "Duration"].map(
                     (label) => (
                       <th key={label}>{label}</th>
                     ),
@@ -330,6 +335,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
                   ([date, name, result, seconds, , gameMode], index) => {
                     const icon = brawlersByKey.get(rosterKey(name || ""))?.icon;
                     const outcome = matchResult(result);
+                    const change = changes[index];
                     return (
                       <tr key={index}>
                         <td>
@@ -355,6 +361,9 @@ export function History({ request, busy, exportHistory, importHistory }) {
                             )}
                           </div>
                         </td>
+                        {showChanges && <td className="match-change" data-sign={change?.direction}>
+                          {change ? <span title={change.description} aria-label={change.description}>{change.label}</span> : "—"}
+                        </td>}
                         {showGameModes && <td>{gameModeNames.get(gameMode) || "—"}</td>}
                         <td>{recordedDuration(seconds) ?? "—"}</td>
                       </tr>
@@ -384,7 +393,7 @@ export function History({ request, busy, exportHistory, importHistory }) {
           </PanelState>
         )}
       </div>
-      {data && data.total > 0 && data.filters === filters && !error && (
+      {data && data.total > 0 && (data.filters === filters || updating) && !error && (
         <footer className="history-footer">
           <div className="tools">
             <p className="history-count" role="status">

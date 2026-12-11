@@ -515,8 +515,9 @@ async function dispatch(cmd, data) {
       if (error) throw Error(error);
       return true;
     }
-    case "devices":
     case "inferenceDevices":
+      return engine.inferenceDevices();
+    case "devices":
     case "connect":
     case "historyPage":
     case "events":

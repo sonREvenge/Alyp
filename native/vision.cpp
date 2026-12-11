@@ -19,6 +19,7 @@
 namespace py = pybind11;
 
 void bind_hud(py::module_& module);
+void bind_terrain_mask(py::module_& module);
 
 namespace {
 
@@ -231,6 +232,56 @@ void write_rgb_tensor(const py::array_t<std::uint8_t>& canvas, py::array_t<float
     }
 }
 
+py::array_t<float> block_sums(const py::array_t<std::uint8_t>& region, int step) {
+    if (region.ndim() != 3 || region.shape(2) != 3 || step < 1 || step > 64) {
+        throw std::invalid_argument("Expected a BGR region and a block size from 1 to 64");
+    }
+    const auto height = region.shape(0) / step;
+    const auto width = region.shape(1) / step;
+    py::array_t<float> output(std::array<py::ssize_t, 3>{height, width, 3});
+    const auto image = region.unchecked<3>();
+    auto* out = output.mutable_data();
+    py::gil_scoped_release unlocked;
+    for (py::ssize_t y = 0; y < height; ++y) {
+        for (py::ssize_t x = 0; x < width; ++x) {
+            unsigned b = 0, g = 0, r = 0;
+            for (int dy = 0; dy < step; ++dy) {
+                for (int dx = 0; dx < step; ++dx) {
+                    b += image(y * step + dy, x * step + dx, 0);
+                    g += image(y * step + dy, x * step + dx, 1);
+                    r += image(y * step + dy, x * step + dx, 2);
+                }
+            }
+            *out++ = static_cast<float>(b);
+            *out++ = static_cast<float>(g);
+            *out++ = static_cast<float>(r);
+        }
+    }
+    return output;
+}
+
+py::array_t<float> ocr_tensor(
+    const py::array_t<std::uint8_t, py::array::c_style>& image,
+    const py::array_t<float, py::array::c_style>& levels
+) {
+    if (image.ndim() != 3 || image.shape(2) != 3 ||
+        levels.ndim() != 2 || levels.shape(0) != 3 || levels.shape(1) != 256) {
+        throw std::invalid_argument("Expected a BGR image and three normalization tables");
+    }
+    const py::ssize_t count = image.size() / 3;
+    py::array_t<float> output(std::array<py::ssize_t, 4>{1, 3, image.shape(0), image.shape(1)});
+    const auto* source = image.data();
+    const auto* table = levels.data();
+    auto* dest = output.mutable_data();
+    py::gil_scoped_release unlocked;
+    for (py::ssize_t i = 0; i < count; ++i) {
+        dest[i] = table[source[3 * i]];
+        dest[i + count] = table[256 + source[3 * i + 1]];
+        dest[i + 2 * count] = table[512 + source[3 * i + 2]];
+    }
+    return output;
+}
+
 py::array bgr_plane(const py::buffer& plane, py::ssize_t width, py::ssize_t height, py::ssize_t stride) {
     const py::memoryview owner(plane);
     const auto buffer = py::reinterpret_borrow<py::buffer>(owner).request();
@@ -397,8 +448,11 @@ bool same_canvas(const py::array_t<std::uint8_t>& first, const py::array_t<std::
 
 PYBIND11_MODULE(_vision_native, module) {
     bind_hud(module);
+    bind_terrain_mask(module);
     module.def("decode_pose", &decode_pose);
     module.def("write_rgb_tensor", &write_rgb_tensor, py::arg("canvas"), py::arg("tensor").noconvert());
+    module.def("ocr_tensor", &ocr_tensor, py::arg("image").noconvert(), py::arg("levels").noconvert());
+    module.def("block_sums", &block_sums, py::arg("region").noconvert(), py::arg("step"));
     module.def("bgr_plane", &bgr_plane);
     module.def("terrain_mask", &terrain_mask);
     module.def("scene_within_limits", &scene_within_limits,

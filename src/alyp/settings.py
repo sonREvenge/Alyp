@@ -142,6 +142,7 @@ class Settings:
     reconnect_seconds: int = 30
     play_again_on_win: bool = False
     low_memory_cpu: bool = False
+    gpu_fp16: bool = False
     resume_queue: bool = False
     player_tag: str = ""
     game_mode: str = "auto"
@@ -174,6 +175,8 @@ class Settings:
             raise ValueError("Resume queue must be a boolean")
         if type(self.low_memory_cpu) is not bool:
             raise ValueError("Low-memory CPU inference requires a boolean value")
+        if type(self.gpu_fp16) is not bool:
+            raise ValueError("GPU half precision requires a boolean value")
         if (
             type(self.reconnect_seconds) is not int
             or not 0 <= self.reconnect_seconds <= 120

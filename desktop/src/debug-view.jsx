@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Download, Monitor } from "lucide-react";
+import { ChevronDown, Download, Monitor, Pause, Play } from "lucide-react";
 import { Button } from "../ui/Button";
 
 const emptyPreview = { image: null, cursor: null, status: null };
@@ -31,13 +31,13 @@ export function createPreview() {
   };
 }
 
-export function Debug({ openDashboard, preview, status: session, statusError, task, api, showTimings, setShowTimings }) {
+export function Debug({ openDashboard, preview, frozen, setFrozen, status: session, statusError, task, api, showTimings, setShowTimings }) {
   const { image, status } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const current = status ?? session;
   const imageSource = useMemo(() => image && "data:image/jpeg;base64," + image, [image]);
-  const live = !statusError && (current.frame_live ?? Boolean(current.active && !current.paused));
-  const name = live ? "Latest game frame" : "Last captured frame";
-  const timings = live && current.timings;
+  const live = !frozen && !statusError && (current.frame_live ?? Boolean(current.active && !current.paused));
+  const name = frozen ? "Frozen frame" : live ? "Latest game frame" : "Last captured frame";
+  const timings = (live || frozen) && current.timings;
   const [rates, setRates] = useState(null);
   const counters = useRef(null);
   const displayed = useRef(0);
@@ -100,14 +100,20 @@ export function Debug({ openDashboard, preview, status: session, statusError, ta
     <section className="page debug-page">
       <header className="tools spread">
         <h1>Debug</h1>
-        {image && <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
-          <Download aria-hidden="true" />Export JPEG
-        </Button>}
+        {image && <div className="tools">
+          {(live || frozen) && <Button variant="outline" onClick={() => setFrozen(!frozen)}>
+            {frozen ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+            {frozen ? "Resume preview" : "Freeze preview"}
+          </Button>}
+          <Button variant="outline" onClick={() => task(() => api("export", { jpeg: image }))}>
+            <Download aria-hidden="true" />Export JPEG
+          </Button>
+        </div>}
       </header>
       <figure className="debug-capture">
         <figcaption>
           <strong>{image ? name : "Game preview"}</strong>
-          {image && (statusError || current.active) && <span role="status">{live ? current.state : interruption}</span>}
+          {image && (statusError || current.active) && <span role="status">{live || frozen ? current.state : interruption}</span>}
         </figcaption>
         <div className="debug-stage">
           {image ? (
@@ -129,9 +135,9 @@ export function Debug({ openDashboard, preview, status: session, statusError, ta
             </div>
           )}
         </div>
-        {live && (
+        {(live || frozen) && (
           <footer className="debug-metrics">
-            {rates && (
+            {live && rates && (
               <div className="debug-rates">
                 {rates.capture != null && <span>{rates.capture} FPS capture</span>}
                 {rates.processing != null && <span>{rates.processing} FPS decisions</span>}

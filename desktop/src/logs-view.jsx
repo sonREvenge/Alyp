@@ -1,7 +1,8 @@
 ﻿import React, { useEffect, useLayoutEffect, useState } from "react";
-import { ArrowDownToLine, ChevronLeft, ChevronRight, CircleAlert, Download, FolderOpen, ListFilter, Monitor, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDownToLine, ChevronLeft, ChevronRight, CircleAlert, Download, FolderOpen, ListFilter, Monitor, RefreshCw } from "lucide-react";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { SearchField } from "../ui/SearchField";
 import { Dropdown } from "./dropdown";
 import { PanelState } from "./panel-state";
 import { errorMessage } from "./error-message";
@@ -33,6 +34,7 @@ export function Logs({
   openRecordings,
 }) {
   const [search, setSearch] = useState("");
+  const [shownSearch, setShownSearch] = useState("");
   const [level, setLevel] = useState("all");
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
@@ -66,11 +68,7 @@ export function Logs({
       return;
     }
     let revision = cached ? loaded.current.revision : null;
-    if (!cached) {
-      loaded.current = null;
-      setRows([]);
-      setOlder(null);
-    }
+    if (!cached) loaded.current = null;
     if (!cached || refreshing) setLoading(true);
     setError("");
     async function poll() {
@@ -87,12 +85,19 @@ export function Logs({
           loaded.current = { query, revision, refresh };
           if (result.rows) {
             setRows(result.rows);
+            setShownSearch(search.trim());
             setOlder(result.older ?? null);
           }
           setError("");
         }
       } catch (e) {
-        if (current) setError(errorMessage(e));
+        if (current) {
+          if (!loaded.current) {
+            setRows([]);
+            setOlder(null);
+          }
+          setError(errorMessage(e));
+        }
       } finally {
         if (current) {
           setLoading(false);
@@ -155,22 +160,13 @@ export function Logs({
         </div>
       </header>
       <div className="console-filters">
-        <div className="console-search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            ref={searchField}
-            type="search"
-            aria-label="Search events"
-            value={search}
-            placeholder="Search events"
-            maxLength={200}
-            onChange={(e) => {
-              setPages([]);
-              setSearch(e.target.value);
-            }}
-          />
-          {search && <IconButton icon={X} label="Clear search" onClick={clearSearch} />}
-        </div>
+        <SearchField
+          inputRef={searchField}
+          label="Search events"
+          value={search}
+          maxLength={200}
+          onChange={value => { setPages([]); setSearch(value); }}
+        />
         <Dropdown
           label="Level"
           icon={ListFilter}
@@ -266,7 +262,7 @@ export function Logs({
                 : "No session events recorded."}
             </PanelState>
           ) : (
-            <ConsoleSessions rows={rows} search={search.trim()} />
+            <ConsoleSessions rows={rows} search={shownSearch} />
           )}
         </div>
         <footer className="console-bar">

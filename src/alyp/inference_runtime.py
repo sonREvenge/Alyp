@@ -2,6 +2,7 @@ import ctypes
 import os
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -29,6 +30,15 @@ def cuda_package():
 
 
 def probe_cuda(cpu=False):
+    if cpu:
+        from contextlib import closing
+
+        import numpy as np
+        from .gpu_worker import GpuWorker
+
+        with closing(GpuWorker("cpu", {"defer_battle": True}, runtime_dir=cuda_package())) as model:
+            model.analyze(np.zeros((384, 640, 3), dtype=np.uint8), battle_only=True)
+        return 0
     sys.path.insert(0, str(cuda_package()))
     import numpy as np
     import onnxruntime as runtime
@@ -39,7 +49,7 @@ def probe_cuda(cpu=False):
         return 1
     if PROVIDERS["cuda"] not in runtime.get_available_providers():
         return 1
-    provider = PROVIDERS["cpu" if cpu else "cuda"]
+    provider = PROVIDERS["cuda"]
     options = runtime.SessionOptions()
     options.intra_op_num_threads = 1
     session = runtime.InferenceSession(str(asset_folder() / "models/entities.onnx"), options, providers=[provider])
@@ -51,18 +61,28 @@ def probe_cuda(cpu=False):
     return 0
 
 
-def _select_runtime():
-    if os.name == "nt" and getattr(sys, "frozen", False) and cuda_package().is_dir() and has_cuda_device():
-        try:
-            result = subprocess.run(
-                [sys.executable, "_probe-cuda"], timeout=45, creationflags=subprocess.CREATE_NO_WINDOW,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return
-        if result.returncode == 0:
-            sys.path.insert(0, str(cuda_package()))
+def bundled_cuda():
+    return os.name == "nt" and getattr(sys, "frozen", False) and cuda_package().is_dir()
 
 
-if sys.argv[1:2] != ["_probe-cuda"]:
-    _select_runtime()
+@lru_cache(maxsize=1)
+def cuda_available():
+    if not bundled_cuda() or not has_cuda_device():
+        return False
+    try:
+        result = subprocess.run(
+            [sys.executable, "_probe-cuda"], timeout=45, creationflags=subprocess.CREATE_NO_WINDOW,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def available_providers():
+    import onnxruntime as runtime
+
+    installed = runtime.get_available_providers()
+    if PROVIDERS["cuda"] not in installed and cuda_available():
+        return [PROVIDERS["cuda"], *installed]
+    return installed

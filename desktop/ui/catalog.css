@@ -1,0 +1,388 @@
+.page.brawlers-page {
+  display: flex;
+  flex-direction: column;
+  container: brawlers / inline-size;
+  padding-bottom: 18px;
+}
+.profile-heading {
+  flex: none;
+  gap: 12px;
+}
+.profile-heading .tools {
+  min-width: 0;
+}
+.profile-heading .brawler-profile-name {
+  max-width: min(30cqi, 25rem);
+  margin-right: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-heading .hint {
+  margin: 0;
+}
+.brawlers-page .switcher {
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 16px;
+}
+.brawlers-page .switcher > button:nth-child(3) {
+  margin-inline-start: auto;
+}
+.catalog-workspace,
+.catalog-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.catalog-workspace {
+  flex: 1 0 252px;
+}
+.catalog-workspace > p.hint {
+  margin: 0 0 12px;
+}
+.brawler-layout {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 33cqi, 380px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(14px, 2cqi, 24px);
+  min-height: 0;
+}
+.brawler-layout:not(:has(> :is(.brawler-selection, .queue-editor))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.catalog-panel {
+  container: catalog / inline-size;
+  gap: 14px;
+}
+.catalog-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.catalog-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.catalog-toolbar .catalog-search {
+  flex: 1;
+  min-width: min(145px, 100%);
+}
+.catalog-sort [data-slot="select-trigger"] {
+  width: 126px;
+}
+.catalog-toolbar label {
+  cursor: pointer;
+  font-size: 13px;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.catalog-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 14px;
+}
+.brawler-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(88px, 100%), 1fr));
+  gap: 8px;
+}
+.brawler-catalog button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.brawler-catalog button:hover,
+.brawler-catalog button:focus-visible,
+.brawler-catalog button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--ring);
+}
+.brawler-catalog button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+.brawler-catalog img,
+.brawler-catalog svg,
+.selection-title img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.brawler-catalog small {
+  margin-top: -3px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.catalog-order {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  height: 19px;
+  min-width: 19px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  font-size: 11px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.brawler-selection,
+.queue-editor {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  align-self: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 14px;
+}
+.brawler-selection > *,
+.queue-editor > * {
+  flex: none;
+}
+.profile-limits {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.profile-limits > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.profile-limits dt {
+  color: var(--muted-foreground);
+}
+.brawler-selection .fields {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.brawler-selection .fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, 36%);
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+.brawler-selection .fields input {
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.selection-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+.selection-title h2 {
+  overflow-wrap: anywhere;
+}
+.page .selection-title h2,
+.page .queue-editor h2 {
+  margin: 0;
+}
+.queue-editor:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.queue-editor > .editor-name {
+  margin-top: 12px;
+  gap: 4px;
+}
+.queue-editor .editor-name input {
+  flex: 1;
+  min-width: 70px;
+}
+.queue-editor .editor-name button:last-child {
+  color: var(--destructive-foreground);
+}
+.queue-editor .editor-name button:last-child:hover {
+  background: color-mix(in srgb, var(--destructive) 14%, transparent);
+}
+.queue-editor .editor-targets {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(84px, 1.2fr);
+  align-items: end;
+}
+.queue-editor .editor-options {
+  grid-template-columns: 1fr;
+}
+.queue-editor .fields:not(.editor-targets, .editor-options) {
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+}
+.hold-field {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.hold-field input {
+  display: block;
+  width: 100%;
+  background: var(--background);
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-top: 4px;
+}
+@media (max-height: 700px) {
+  .page.brawlers-page {
+    padding-block: 12px;
+  }
+  .brawlers-page .switcher {
+    margin-block: 10px 12px;
+    padding-bottom: 6px;
+  }
+  .catalog-workspace {
+    flex-basis: 206px;
+  }
+  .catalog-panel {
+    gap: 10px;
+  }
+  .queue-editor .disclosure {
+    margin-top: 8px;
+  }
+  .brawler-selection,
+  .queue-editor {
+    padding: 12px;
+  }
+  .queue-editor > .editor-name,
+  .queue-editor > .fields {
+    margin-top: 8px;
+  }
+  .queue-editor .editor-options label {
+    display: grid;
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr);
+    gap: 6px;
+    align-items: center;
+    line-height: 1.3;
+  }
+  .queue-editor .editor-options [data-slot="select-trigger"] {
+    margin-top: 0;
+  }
+  .brawler-selection .fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    margin-top: 10px;
+    gap: 8px;
+  }
+  .brawler-selection .fields label {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .brawler-selection .fields input {
+    margin-top: 4px;
+    text-align: left;
+  }
+  .selection-title {
+    padding-bottom: 10px;
+  }
+  .selection-title img {
+    width: 38px;
+    height: 38px;
+  }
+  .page .brawler-selection p {
+    margin-block: 9px;
+    line-height: 1.4;
+  }
+}
+@media (max-height: 590px) {
+  .brawlers-page .switcher {
+    margin-block: 6px 10px;
+  }
+  .page.brawlers-page {
+    padding-block: 6px 10px;
+  }
+  .catalog-workspace {
+    flex-basis: 152px;
+  }
+  .catalog-panel,
+  .catalog-toolbar {
+    gap: 6px;
+  }
+  .brawler-selection {
+    padding: 10px 12px;
+  }
+  .brawler-selection > button {
+    order: 1;
+    margin-top: 10px;
+  }
+  .brawler-selection p.hint {
+    order: 2;
+    margin-bottom: 0;
+  }
+}
+@container catalog (max-width: 470px) {
+  .catalog-toolbar:has(label) .catalog-search {
+    flex-basis: 100%;
+  }
+  .catalog-sort:has([data-slot="select-trigger"]) {
+    flex: 1;
+  }
+  .catalog-sort [data-slot="select-trigger"] {
+    width: auto;
+    flex: 1;
+  }
+  .brawler-catalog {
+    grid-template-columns: repeat(auto-fill, minmax(min(76px, 100%), 1fr));
+  }
+}
+@container brawlers (max-width: 550px) {
+  .catalog-workspace {
+    flex-basis: auto;
+  }
+  .brawler-layout {
+    flex: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(228px, 1fr) auto;
+    min-height: auto;
+  }
+  .catalog-viewport {
+    max-height: 40dvh;
+  }
+  .brawler-selection,
+  .queue-editor {
+    overflow: visible;
+  }
+  .brawler-selection .fields {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+  .brawler-selection .fields label {
+    display: block;
+  }
+  .brawler-selection .fields input {
+    margin-top: 4px;
+    text-align: left;
+  }
+}

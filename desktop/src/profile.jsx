@@ -9,11 +9,13 @@ import {
   Plus,
   Save,
   Trash2,
+  X,
 } from "lucide-react";
 
 import { brawlersByKey } from "./brawler-catalog";
 import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
 import { BrawlerPicker } from "./brawler-picker";
+import { useScrollEdges } from "./scroll-edges";
 
 import { Button } from "../ui/Button";
 import { Dropdown } from "./dropdown";
@@ -200,15 +202,8 @@ export function Profile({
   setRaw,
   stats,
 }) {
-  const editor = React.useRef(null);
   const source = React.useRef(null);
   const profileFeedback = React.useId();
-  React.useEffect(() => {
-    if (!raw) {
-      editor.current?.scrollIntoView({ block: "nearest" });
-      editor.current?.focus({ preventScroll: true });
-    }
-  }, [editorFocus, raw]);
   React.useEffect(() => {
     if (raw) source.current?.focus();
   }, [raw]);
@@ -216,37 +211,13 @@ export function Profile({
   const { doc, error, issue } = parsed;
 
   const rows = doc?.queue ?? [{}];
-  const moveLimit = queueMoveLimit(rows);
   const placeholder = rows.length === 1 && isDefaultEntry(rows[0]);
   const catalogQueue = placeholder ? [] : rows;
   const lastEntry = catalogQueue.at(-1);
   const canAddUnlimited = !lastEntry || hasQueueTarget(lastEntry);
   const entry = rows[editing];
-  const preset = entry && brawlersByKey.get(rosterKey(entry.brawler ?? ""))?.combat;
-  const selected = entry && { ...defaultEntry, ...preset, ...entry };
-  const rules = styleRules(doc ?? {});
-  const enabledAbilities = Array.isArray(selected?.abilities)
-    ? selected.abilities
-    : defaultAbilities;
-
   function edit(next) {
     setProfile(stringify({ ...doc, queue: next }));
-  }
-
-  function field(key, value) {
-    edit(
-      rows.map((row, index) =>
-        index === editing ? { ...row, [key]: value } : row,
-      ),
-    );
-  }
-
-  function shiftEntry(offset) {
-    const target = editing + offset;
-    if (target + offset < 0 || target + offset >= moveLimit) {
-      editor.current?.focus({ preventScroll: true });
-    }
-    move(editing, target);
   }
 
   function add(entry) {
@@ -271,37 +242,44 @@ export function Profile({
 
   return (
     <section className="page brawlers-page">
-      <h1>Brawlers</h1>
-
-      <div className="tools">
-        <span className="muted brawler-profile-name">{name}</span>
-
-        <Button variant="outline" onClick={open} disabled={busy || active}>
-          <FolderOpen />
-          Open
-        </Button>
-
-        <Button onClick={save} disabled={busy}>
-          <Save />
-          Save
-        </Button>
-        <Button variant="outline" onClick={exportProfile} disabled={busy || !!issue || !!error}>
-          Export profile…
-        </Button>
-        {saved && <span className="hint" role="status">Saved</span>}
-      </div>
+      <header className="tools spread profile-heading">
+        <h1>Brawlers</h1>
+        <div className="tools">
+          <span className="muted brawler-profile-name">{name}</span>
+          {saved && <span className="hint" role="status">Saved</span>}
+          <Button variant="outline" onClick={open} disabled={busy || active}>
+            <FolderOpen /> Open
+          </Button>
+          <Button variant="outline" onClick={exportProfile} disabled={busy || !!issue || !!error}>
+            Export profile…
+          </Button>
+          <Button onClick={save} disabled={busy}>
+            <Save /> Save
+          </Button>
+        </div>
+      </header>
 
       <div className="switcher" role="group" aria-label="Profile view">
-        {["Brawler queue", "TOML source"].map((s, i) => (
+        {["Brawler queue", "TOML source"].map((label, index) => (
           <Button
-            key={s}
-            variant={raw === !!i ? "secondary" : "ghost-muted"}
-            aria-pressed={raw === !!i}
-            onClick={() => setRaw(!!i)}
+            key={label}
+            variant={raw === !!index ? "secondary" : "ghost-muted"}
+            aria-pressed={raw === !!index}
+            onClick={() => setRaw(!!index)}
           >
-            {s}
+            {label}
           </Button>
         ))}
+        {!raw && !error && (
+          <Button
+            variant="ghost-muted"
+            disabled={active || busy || !canAddUnlimited}
+            title="Add a blank entry for the current in-game brawler"
+            onClick={() => add({ matches: 0 })}
+          >
+            <Plus /> Add brawler
+          </Button>
+        )}
       </div>
 
       {raw ? (
@@ -326,224 +304,267 @@ export function Profile({
       ) : error ? (
         <p role="alert">Fix the profile in TOML source. {error}</p>
       ) : (
-        <div inert={active}>
-          <BrawlerPicker
-            add={add}
-            rows={catalogQueue}
-            editing={editing !== null && !!rows[editing]}
-            setEditing={setEditing}
-            stats={stats}
-          />
-
-          {selected && (
-            <div
-              className="box queue-editor"
-              key={editorFocus}
-              ref={editor}
-              role="region"
-              aria-label="Queue entry editor"
-              tabIndex={-1}
-            >
-              <div className="tools spread">
-                <h2>Edit entry {editing + 1}</h2>
-                <Button
-                  size="sm"
-                  variant="ghost-muted"
-                  onClick={finishEditing}
-                >
-                  Done
-                </Button>
-              </div>
-              <div className="tools">
-                <input
-                  placeholder="Current brawler"
-                  aria-label="Brawler"
-                  value={selected.brawler ?? ""}
-                  onChange={(e) => field("brawler", e.target.value)}
-                />
-
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Move up"
-                  disabled={editing === 0 || editing >= moveLimit}
-                  onClick={() => shiftEntry(-1)}
-                >
-                  <ArrowUp />
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Move down"
-                  disabled={editing + 1 >= moveLimit}
-                  onClick={() => shiftEntry(1)}
-                >
-                  <ArrowDown />
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Remove"
-                  onClick={() => remove(editing)}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-
-              <div className="fields">
-                {[
-                  ["matches", "Matches"],
-                  ["wins", "Wins"],
-                  ["trophies", "Target trophies"],
-                ].map(([key, label]) => (
-                  <NumberSetting
-                    key={key}
-                    label={label}
-                    value={selected[key] ?? 0}
-                    onChange={(value) => field(key, value)}
-                  />
-                ))}
-
-                {selected.brawler?.trim() && <label>
-                  Brawler playstyle
-                  <Dropdown
-                    label="Brawler playstyle"
-                    value={assignedStyle(rules.overrides, selected.brawler) ?? ""}
-                    disabled={active || busy}
-                    onChange={value => setProfile(stringify(assignStyle(doc, selected.brawler, value)))}
-                    options={[["", `Default (${styleName(rules.base)})`], ...styleOptions(doc.pyla_styles)]}
-                  />
-                </label>}
-                <label>
-                  Brawler selection
-                  <Dropdown
-                    label="Brawler selection"
-                    value={selected.manual_selection ? "manual" : "automatic"}
-                    disabled={!selected.brawler?.trim()}
-                    onChange={(value) =>
-                      field("manual_selection", value === "manual")
-                    }
-                    options={[
-                      ["automatic", "Automatic"],
-                      ["manual", "Confirm in lobby"],
-                    ]}
-                  />
-                </label>
-              </div>
-
-              <Disclosure title="Combat settings">
-                <Button
-                  variant="ghost-muted"
-                  size="sm"
-                  disabled={!preset}
-                  onClick={() =>
-                    edit(
-                      rows.map((row, n) =>
-                        n === editing
-                          ? { ...row, ...preset, abilities: defaultAbilities }
-                          : row,
-                      ),
-                    )
-                  }
-                >
-                  Use brawler defaults
-                </Button>
-                <NumberSetting
-                  className="hold-field"
-                  label="Attack hold time (s)"
-                  max={8}
-                  step="any"
-                  value={selected.hold_seconds ?? 0}
-                  onChange={(value) => field("hold_seconds", value)}
-                />
-                {selected.hold_seconds > 0 && (
-                  <p className="hint">
-                    Charged attacks need multitouch input. Losing the target or
-                    pausing cancels the charge.
-                  </p>
-                )}
-
-                <div className="fields">
-                  {[
-                    ["reach", "Attack range", 0.05, 2],
-                    ["retreat_range", "Retreat range", 0, 2],
-                    ["super_reach", "Super range", 0.05, 2],
-                    ["projectile_speed", "Projectile speed", 0],
-                  ].map(([key, label, min, max]) => (
-                    <NumberSetting
-                      key={key}
-                      label={label}
-                      min={min}
-                      max={max}
-                      step="any"
-                      value={selected[key]}
-                      onChange={(value) => field(key, value)}
-                    />
-                  ))}
-                </div>
-
-                <p className="hint">
-                  Range uses screen heights. Speed uses screen heights per
-                  second. Zero speed disables aim prediction.
-                </p>
-
-                <div className="toggles">
-                  <label>
-                    <Checkbox
-                      aria-label="Attack ignores walls"
-                      checked={selected.lob === true}
-                      onCheckedChange={(checked) => field("lob", checked)}
-                    />
-                    Attack ignores walls
-                  </label>
-
-                  <label>
-                    <Checkbox
-                      aria-label="Super ignores walls"
-                      checked={selected.super_lob === true}
-                      onCheckedChange={(checked) => field("super_lob", checked)}
-                    />
-                    Super ignores walls
-                  </label>
-
-                  {defaultAbilities.map((ability) => (
-                    <label key={ability}>
-                      <Checkbox
-                        aria-label={ability}
-                        checked={enabledAbilities.includes(ability)}
-                        onCheckedChange={(checked) =>
-                          field(
-                            "abilities",
-                            checked
-                              ? [...enabledAbilities, ability]
-                              : enabledAbilities.filter((item) => item !== ability),
-                          )
-                        }
-                      />
-                      {ability[0].toUpperCase() + ability.slice(1)}
-                    </label>
-                  ))}
-                </div>
-              </Disclosure>
-            </div>
-          )}
-
-          <Button
-            variant="outline"
-            disabled={!canAddUnlimited}
-            onClick={() => add({ matches: 0 })}
-          >
-            <Plus />
-            Add brawler
-          </Button>
-
+        <div className="catalog-workspace">
           {(issue || !canAddUnlimited) && (
             <p className="hint">{issue || "Only the last entry can run without a target."}</p>
           )}
+          <BrawlerPicker
+            add={add}
+            rows={catalogQueue}
+            editing={active ? null : entry}
+            readOnly={active}
+            setEditing={setEditing}
+            stats={stats}
+          >
+            {entry && !active && (
+              <QueueEditor
+                key={editorFocus}
+                {...{ editing, entry, rows, doc, setProfile, edit, move, remove, finishEditing }}
+                disabled={active || busy}
+              />
+            )}
+          </BrawlerPicker>
         </div>
       )}
     </section>
+  );
+}
+
+function QueueEditor({ editing, entry, rows, doc, setProfile, edit, move, remove, finishEditing, disabled }) {
+  const [editor, edges] = useScrollEdges(editing);
+  React.useLayoutEffect(() => {
+    editor.current.scrollIntoView({ block: "nearest" });
+    editor.current.focus({ preventScroll: true });
+  }, [editor]);
+
+  const moveLimit = queueMoveLimit(rows);
+  const preset = brawlersByKey.get(rosterKey(entry.brawler ?? ""))?.combat;
+  const selected = { ...defaultEntry, ...preset, ...entry };
+  const rules = styleRules(doc);
+  const enabledAbilities = Array.isArray(selected?.abilities)
+    ? selected.abilities
+    : defaultAbilities;
+
+  function field(key, value) {
+    edit(
+      rows.map((row, index) =>
+        index === editing ? { ...row, [key]: value } : row,
+      ),
+    );
+  }
+
+  function shiftEntry(offset) {
+    const target = editing + offset;
+    if (target + offset < 0 || target + offset >= moveLimit) {
+      editor.current?.focus({ preventScroll: true });
+    }
+    move(editing, target);
+  }
+
+  return (
+    <div
+      className="queue-editor overflow-fade"
+      ref={editor}
+      data-overflow-start={edges.start}
+      data-overflow-end={edges.end}
+      role="region"
+      aria-label="Queue entry editor"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing ||
+            !event.currentTarget.contains(event.target) || event.target.closest('[aria-expanded="true"][role="combobox"]')) return;
+        event.preventDefault();
+        finishEditing();
+      }}
+      tabIndex={-1}
+    >
+      <div className="tools spread">
+        <h2>Edit entry {editing + 1}</h2>
+        <Button
+          size="icon-sm"
+          variant="ghost-muted"
+          title="Close editor (Esc)"
+          aria-label="Close editor"
+          aria-keyshortcuts="Escape"
+          onClick={finishEditing}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="tools editor-name">
+        <input
+          placeholder="Current brawler"
+          aria-label="Brawler"
+          value={selected.brawler ?? ""}
+          onChange={(e) => field("brawler", e.target.value)}
+        />
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Move up"
+          disabled={editing === 0 || editing >= moveLimit}
+          onClick={() => shiftEntry(-1)}
+        >
+          <ArrowUp />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Move down"
+          disabled={editing + 1 >= moveLimit}
+          onClick={() => shiftEntry(1)}
+        >
+          <ArrowDown />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Remove"
+          onClick={() => remove(editing)}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+
+      <div className="fields editor-targets">
+        {[
+          ["matches", "Matches"],
+          ["wins", "Wins"],
+          ["trophies", "Target trophies"],
+        ].map(([key, label]) => (
+          <NumberSetting
+            key={key}
+            label={label}
+            value={selected[key] ?? 0}
+            onChange={(value) => field(key, value)}
+          />
+        ))}
+
+      </div>
+      <div className="fields editor-options">
+        {selected.brawler?.trim() && <label>
+          Brawler playstyle
+          <Dropdown
+            label="Brawler playstyle"
+            value={assignedStyle(rules.overrides, selected.brawler) ?? ""}
+            disabled={disabled}
+            onChange={value => setProfile(stringify(assignStyle(doc, selected.brawler, value)))}
+            options={[["", `Default (${styleName(rules.base)})`], ...styleOptions(doc.pyla_styles)]}
+          />
+        </label>}
+        <label>
+          Brawler selection
+          <Dropdown
+            label="Brawler selection"
+            value={selected.manual_selection ? "manual" : "automatic"}
+            disabled={!selected.brawler?.trim()}
+            onChange={(value) =>
+              field("manual_selection", value === "manual")
+            }
+            options={[
+              ["automatic", "Automatic"],
+              ["manual", "Confirm in lobby"],
+            ]}
+          />
+        </label>
+      </div>
+
+      <Disclosure title="Combat settings">
+        <Button
+          variant="ghost-muted"
+          size="sm"
+          disabled={!preset}
+          onClick={() =>
+            edit(
+              rows.map((row, n) =>
+                n === editing
+                  ? { ...row, ...preset, abilities: defaultAbilities }
+                  : row,
+              ),
+            )
+          }
+        >
+          Use brawler defaults
+        </Button>
+        <NumberSetting
+          className="hold-field"
+          label="Attack hold time (s)"
+          max={8}
+          step="any"
+          value={selected.hold_seconds ?? 0}
+          onChange={(value) => field("hold_seconds", value)}
+        />
+        {selected.hold_seconds > 0 && (
+          <p className="hint">
+            Charged attacks need multitouch input. Losing the target or
+            pausing cancels the charge.
+          </p>
+        )}
+
+        <div className="fields">
+          {[
+            ["reach", "Attack range", 0.05, 2],
+            ["retreat_range", "Retreat range", 0, 2],
+            ["super_reach", "Super range", 0.05, 2],
+            ["projectile_speed", "Projectile speed", 0],
+          ].map(([key, label, min, max]) => (
+            <NumberSetting
+              key={key}
+              label={label}
+              min={min}
+              max={max}
+              step="any"
+              value={selected[key]}
+              onChange={(value) => field(key, value)}
+            />
+          ))}
+        </div>
+
+        <p className="hint">
+          Range uses screen heights. Speed uses screen heights per
+          second. Zero speed disables aim prediction.
+        </p>
+
+        <div className="toggles">
+          <label>
+            <Checkbox
+              aria-label="Attack ignores walls"
+              checked={selected.lob === true}
+              onCheckedChange={(checked) => field("lob", checked)}
+            />
+            Attack ignores walls
+          </label>
+
+          <label>
+            <Checkbox
+              aria-label="Super ignores walls"
+              checked={selected.super_lob === true}
+              onCheckedChange={(checked) => field("super_lob", checked)}
+            />
+            Super ignores walls
+          </label>
+
+          {defaultAbilities.map((ability) => (
+            <label key={ability}>
+              <Checkbox
+                aria-label={ability}
+                checked={enabledAbilities.includes(ability)}
+                onCheckedChange={(checked) =>
+                  field(
+                    "abilities",
+                    checked
+                      ? [...enabledAbilities, ability]
+                      : enabledAbilities.filter((item) => item !== ability),
+                  )
+                }
+              />
+              {ability[0].toUpperCase() + ability.slice(1)}
+            </label>
+          ))}
+        </div>
+      </Disclosure>
+    </div>
   );
 }

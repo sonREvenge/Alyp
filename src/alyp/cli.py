@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from .settings import load
 
 
 def main(argv=None):
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     parser = argparse.ArgumentParser(prog="alyp")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("desktop-service", help=argparse.SUPPRESS)
@@ -133,17 +135,19 @@ def main(argv=None):
                 frame = np.zeros((540, 960, 3), np.uint8)
             info["resolution"] = [frame.shape[1], frame.shape[0]]
             frame = Surface(frame.shape, settings.viewport).crop(frame)
-            from .vision import Vision, ort
+            from .inference_runtime import available_providers
+            from .vision import open_vision, ort
 
             started = perf_counter()
-            vision = Vision(settings.provider, threads=settings.threads, low_memory_cpu=settings.low_memory_cpu)
-            loaded = perf_counter()
-            startup_provider = vision.provider
-            objects, terrain = vision.analyze(frame, settings.confidence)
-            analyzed = perf_counter()
+            with closing(open_vision(settings.provider, threads=settings.threads, low_memory_cpu=settings.low_memory_cpu,
+                                     gpu_fp16=settings.gpu_fp16)) as vision:
+                loaded = perf_counter()
+                startup_provider = vision.provider
+                objects, terrain = vision.analyze(frame, settings.confidence)
+                analyzed = perf_counter()
             info.update(
                 runtime=ort.__version__,
-                providers=ort.get_available_providers(),
+                providers=available_providers(),
                 requested_provider=settings.provider,
                 startup_provider=startup_provider,
                 provider=vision.provider,

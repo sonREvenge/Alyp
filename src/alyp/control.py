@@ -55,6 +55,7 @@ class Controller:
         self.startup = None
         self._latest = None
         self.frame_id = 0
+        self.preview_id = 0
         self.frame_source = uuid4().hex
         self.state = "Ready"
         self.phase = None
@@ -113,6 +114,13 @@ class Controller:
         if remote is not None:
             return remote
         return self._status()
+
+    def completed_session(self):
+        if self.owner or (self.worker and self.worker.is_alive()):
+            return None
+        if self.worker is None:
+            return {}
+        return {"serial": self.serial, "status": self._status_with_preview(None)}
 
     def bot_text(self, page=None):
         command = "status-text" if page is None else f"queue-page/{page}"
@@ -207,7 +215,7 @@ class Controller:
                 "ms": round(self._latest.latency) if self._latest else None,
                 "frame_age_ms": round(frame_age * 1000) if frame_age is not None else None,
                 "frame_id": self.frame_id,
-                "preview_cursor": f"{self.frame_source}:{self.frame_id}"
+                "preview_cursor": f"{self.frame_source}:{self.preview_id}"
                 if self._latest
                 else None,
                 "compact_preview": True,
@@ -216,6 +224,8 @@ class Controller:
                 "queue_index": self._latest.queue_index if self._latest else None,
                 "game_mode": (self._latest.game_mode if self._latest else None) or self.settings.game_mode,
                 "trophies": self._latest.trophies if self._latest else None,
+                "matches": self._latest.matches if self._latest else None,
+                "wins": self._latest.wins if self._latest else None,
                 "goals": self._latest.goals if self._latest else (),
                 "selection": self._pending_selection(),
                 "notify_goals": self.settings.notify_goals,
@@ -230,6 +240,19 @@ class Controller:
                 status["queue"] = [vars(entry).copy() for entry in self.settings.queue]
             return status
 
+    def _same_preview(self, update):
+        previous = self._latest
+        if not self.cached_images or previous is None or isinstance(previous.frame, SavedFrame):
+            return False
+        if previous.objects != update.objects or previous.path != update.path or previous.aim != update.aim:
+            return False
+        from ._vision_native import same_canvas
+        from .images import stable_pixels
+
+        return stable_pixels(previous.frame) and stable_pixels(update.frame) and (
+            previous.frame is update.frame or same_canvas(previous.frame, update.frame)
+        )
+
     def update(self, update):
         with self.lock:
             self.selection = (
@@ -239,9 +262,11 @@ class Controller:
                 else None
             )
             if update.frame is not None:
-                self._latest = update
-                self.cached_images.clear()
                 self.frame_id += 1
+                if not self._same_preview(update):
+                    self.cached_images.clear()
+                    self.preview_id = self.frame_id
+                self._latest = update
             self.frame_current = update.frame is not None
             if update.phase is not None:
                 self.phase = update.phase
@@ -346,6 +371,7 @@ class Controller:
             self.settings = settings
             self.frame_source = uuid4().hex
             self.frame_id = 0
+            self.preview_id = 0
             self.failed = False
             self.log_error = None
             self.log_dropped = 0

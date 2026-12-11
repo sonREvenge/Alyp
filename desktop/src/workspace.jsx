@@ -2,11 +2,13 @@ import React from "react";
 import { stringify } from "smol-toml";
 import { Check, ChevronLeft, ChevronRight, Import, UserRound } from "lucide-react";
 import { Button } from "../ui/Button";
+import { SearchField } from "../ui/SearchField";
 import { Dropdown } from "./dropdown";
 import { Checkbox } from "../ui/Checkbox";
 import { Disclosure } from "./disclosure";
 
 import { NumberSetting } from "./number-setting";
+import { performanceMode, performanceModes, performanceSettings } from "./performance";
 import { useScrollEdges } from "./scroll-edges";
 import { customActions } from "./profile";
 import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
@@ -38,6 +40,55 @@ export function SettingsContent({ children }) {
   );
 }
 
+function PerformanceModes({ doc, apply, busy }) {
+  const [previous, setPrevious] = React.useState(null);
+  const mode = performanceMode(doc);
+  const settings = performanceSettings(doc);
+  const limit = settings.capture_max_dimension;
+  const video = doc.capture !== "snapshot";
+  return (
+    <div className="performance-modes">
+      <div className="tools spread">
+        <h2>Performance</h2>
+        <div className="tools">
+          {mode === "Custom" && <span className="muted">Custom</span>}
+          {previous?.mode === mode && (
+            <Button size="sm" variant="ghost-muted" disabled={busy}
+              onClick={() => { apply(previous.settings); setPrevious(null); }}>
+              Undo preset
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="performance-switch" role="group" aria-label="Performance preset">
+        {Object.entries(performanceModes).map(([name, values]) => (
+          <Button
+            key={name}
+            variant="ghost-muted"
+            aria-pressed={name === mode}
+            disabled={busy}
+            onClick={() => {
+              if (name === mode) return;
+              setPrevious({ mode: name, settings });
+              apply(values);
+            }}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+      <dl className="performance-budget" aria-label="Next session limits">
+        <div><dt>Combat</dt><dd>{settings.combat_fps} FPS</dd></div>
+        <div><dt>Menus</dt><dd>{settings.menu_fps} FPS</dd></div>
+        <div><dt>CPU threads</dt><dd>{settings.threads}</dd></div>
+        <div><dt>{video ? "Video size" : "Snapshots"}</dt>
+          <dd>{video && limit ? `Up to ${limit} px` : "Device resolution"}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 export function SettingsPanel({
   parsed,
   setProfile,
@@ -50,15 +101,16 @@ export function SettingsPanel({
   request,
 }) {
   const [installed, setInstalled] = React.useState(null);
-  const [deviceError, setDeviceError] = React.useState("");
+  const [deviceError, setDeviceError] = React.useState(false);
+  const [probe, setProbe] = React.useState(0);
   React.useEffect(() => {
     let active = true;
     request("inferenceDevices").then(
       (devices) => { if (active) setInstalled(devices); },
-      () => { if (active) setDeviceError("Could not read the installed inference devices."); },
+      () => { if (active) setDeviceError(true); },
     );
     return () => { active = false; };
-  }, [request]);
+  }, [request, probe]);
   const { doc, error } = parsed;
   if (error)
     return (
@@ -89,10 +141,120 @@ export function SettingsPanel({
       <div className="tools spread">
         <span className="muted settings-profile-name">{name}</span>
         <div className="tools">
+          <span className="muted settings-target">Applies next session</span>
           {saved && <span className="hint" role="status">Saved</span>}
           <Button disabled={busy} onClick={save}>Save</Button>
         </div>
       </div>
+      <section className="box settings-card">
+        <PerformanceModes doc={doc} busy={busy} apply={values => setProfile(stringify({ ...doc, ...values }))} />
+        <div className="fields">
+          <label>
+            Inference device
+            <Dropdown
+              label="Inference device"
+              value={doc.provider ?? "auto"}
+              onChange={(value) => update("provider", value)}
+              options={[
+                ...providers.filter(([key]) =>
+                  key === "auto" || key === "cpu" || installed?.includes(key) || key === doc.provider
+                ).map(([key, label]) =>
+                  installed && key !== "auto" && !installed.includes(key)
+                    ? [key, label + " (unavailable)", true]
+                    : [key, label]
+                ),
+                ...(!installed && !deviceError ? [["checking", "Checking GPUs…", true]] : []),
+              ]}
+            />
+          </label>
+          <label>
+            Capture
+            <Dropdown
+              label="Capture"
+              value={doc.capture ?? "auto"}
+              onChange={(value) => update("capture", value)}
+              options={[
+                ["auto", "Automatic"],
+                ["video", "H.264 video"],
+                ["snapshot", "PNG snapshots"],
+              ]}
+            />
+          </label>
+          <label>
+            Input
+            <Dropdown
+              label="Input"
+              value={doc.input ?? "auto"}
+              onChange={(value) => update("input", value)}
+              options={[
+                ["auto", "Automatic"],
+                ["bridge", "Multitouch"],
+                ["shell", "ADB gestures"],
+              ]}
+            />
+          </label>
+        </div>
+        {deviceError && (
+          <div className="tools field-error" role="status">
+            Could not detect GPU support.
+            <Button size="sm" variant="outline" onClick={() => {
+              setDeviceError(false);
+              setProbe(count => count + 1);
+            }}>Retry</Button>
+          </div>
+        )}
+        <Disclosure title="Advanced performance">
+          {((doc.provider ?? "auto") === "auto"
+            ? installed?.some(key => key === "cuda" || key === "dml")
+            : ["cuda", "dml"].includes(doc.provider)) && (
+            <label className="checkbox-label">
+              <Checkbox checked={doc.gpu_fp16 === true}
+                onCheckedChange={(checked) => update("gpu_fp16", checked)} />
+              Use FP16 for entity and objective detection
+            </label>
+          )}
+          <label className="checkbox-label">
+            <Checkbox
+              checked={doc.low_memory_cpu === true}
+              onCheckedChange={(checked) => update("low_memory_cpu", checked)}
+            />
+            Use less memory during CPU inference
+          </label>
+          <p className="hint">
+            Releases idle models between matches. The first menu read after combat can take longer.
+          </p>
+          <div className="fields">
+            {number("threads", "CPU inference threads", 4, { min: 1, max: 32 })}
+            {number("combat_fps", "Combat FPS", 20, { min: 1, max: 60 })}
+            {number("menu_fps", "Menu FPS", 4, { min: 1, max: 10 })}
+            {number("ocr_threads", "Menu OCR threads", 2, { min: 1, max: 3 })}
+            {number("confidence", "Detection confidence", 0.7, {
+              min: 0.01,
+              max: 0.99,
+              step: 0.01,
+            })}
+            {number("max_frame_age", "Maximum frame age (s)", 0.7, {
+              min: 0.05,
+              max: 5,
+              step: 0.05,
+            })}
+            {number("capture_max_dimension", "Video long edge", 0, {
+              minNonzero: 320,
+              max: 8192,
+            })}
+            {number("capture_bitrate", "Bitrate (bits/s)", 6000000, {
+              min: 250000,
+              max: 64000000,
+            })}
+            {number("reconnect_seconds", "ADB reconnect timeout (s)", 30, {
+              max: 120,
+            })}
+          </div>
+          <p className="hint">
+            Use zero to start video at the device resolution. PNG captures use the full device resolution.
+          </p>
+        </Disclosure>
+      </section>
       <div className="settings-pair">
         <section className="box settings-card session-settings">
           <h2>Session</h2>
@@ -188,97 +350,6 @@ export function SettingsPanel({
         </section>
       </div>
       <section className="box settings-card">
-        <h2>Performance</h2>
-        <p className="hint">Changes apply when you next start a session.</p>
-        <div className="fields">
-          <label>
-            Inference device
-            <Dropdown
-              label="Inference device"
-              value={doc.provider ?? "auto"}
-              onChange={(value) => update("provider", value)}
-              options={providers.filter(([key]) =>
-                key === "auto" || key === "cpu" || installed?.includes(key) || key === doc.provider
-              ).map(([key, label]) =>
-                installed && key !== "auto" && !installed.includes(key)
-                  ? [key, label + " (unavailable)", true]
-                  : [key, label]
-              )}
-            />
-            {deviceError && <span className="hint" role="status">{deviceError}</span>}
-          </label>
-          <label>
-            Capture
-            <Dropdown
-              label="Capture"
-              value={doc.capture ?? "auto"}
-              onChange={(value) => update("capture", value)}
-              options={[
-                ["auto", "Automatic"],
-                ["video", "H.264 video"],
-                ["snapshot", "PNG snapshots"],
-              ]}
-            />
-          </label>
-          <label>
-            Input
-            <Dropdown
-              label="Input"
-              value={doc.input ?? "auto"}
-              onChange={(value) => update("input", value)}
-              options={[
-                ["auto", "Automatic"],
-                ["bridge", "Multitouch"],
-                ["shell", "ADB gestures"],
-              ]}
-            />
-          </label>
-        </div>
-        <Disclosure title="Advanced performance">
-          <label className="checkbox-label">
-            <Checkbox
-              checked={doc.low_memory_cpu === true}
-              onCheckedChange={(checked) => update("low_memory_cpu", checked)}
-            />
-            Use less memory during CPU inference
-          </label>
-          <p className="hint">
-            Frees CPU model memory between matches and unloads menu text recognition during sustained combat.
-            CPU decisions and the first menu read after combat can take longer.
-          </p>
-          <div className="fields">
-            {number("threads", "CPU inference threads", 4, { min: 1, max: 32 })}
-            {number("combat_fps", "Combat FPS", 20, { min: 1, max: 60 })}
-            {number("menu_fps", "Menu FPS", 4, { min: 1, max: 10 })}
-            {number("ocr_threads", "Menu OCR threads", 2, { min: 1, max: 3 })}
-            {number("confidence", "Detection confidence", 0.7, {
-              min: 0.01,
-              max: 0.99,
-              step: 0.01,
-            })}
-            {number("max_frame_age", "Maximum frame age (s)", 0.7, {
-              min: 0.05,
-              max: 5,
-              step: 0.05,
-            })}
-            {number("capture_max_dimension", "Video long edge", 0, {
-              minNonzero: 320,
-              max: 8192,
-            })}
-            {number("capture_bitrate", "Bitrate (bits/s)", 6000000, {
-              min: 250000,
-              max: 64000000,
-            })}
-            {number("reconnect_seconds", "ADB reconnect timeout (s)", 30, {
-              max: 120,
-            })}
-          </div>
-          <p className="hint">
-            Use zero to start video at the device resolution. PNG captures use the full device resolution.
-          </p>
-        </Disclosure>
-      </section>
-      <section className="box settings-card">
         <h2>Diagnostics</h2>
         <label className="checkbox-label">
           <Checkbox
@@ -331,10 +402,13 @@ const styles = [
 
 function RosterStyles({ stats, rules, library, disabled, openRoster, onChange }) {
   const [query, setQuery] = React.useState("");
+  const [overridesOnly, setOverridesOnly] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const rows = React.useMemo(() => [...stats.values()].sort((a, b) => a.name.localeCompare(b.name)), [stats]);
+  const overrides = rows.filter(row => assignedStyle(rules.overrides, row.name));
+  const roster = overridesOnly ? overrides : rows;
   const search = rosterKey(query);
-  const filtered = search ? rows.filter(row => rosterKey(row.name).includes(search)) : rows;
+  const filtered = search ? roster.filter(row => rosterKey(row.name).includes(search)) : roster;
   const pageSize = 12;
   const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
   const current = Math.min(page, last);
@@ -344,14 +418,30 @@ function RosterStyles({ stats, rules, library, disabled, openRoster, onChange })
     <section className="style-assignments" aria-labelledby="roster-styles-heading">
       <header className="tools spread">
         <h2 id="roster-styles-heading">Brawler playstyles</h2>
-        {rows.length > 0 && <div className="tools"><input type="search" aria-label="Search owned brawlers" placeholder="Search brawlers"
-          value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
-          <Button size="sm" variant="outline" onClick={openRoster}>Refresh roster</Button></div>}
+        {rows.length > 0 && <div className="tools">
+          {(overrides.length > 0 || overridesOnly) && (
+            <Button size="sm" variant={overridesOnly ? "secondary" : "ghost-muted"}
+              aria-pressed={overridesOnly}
+              onClick={() => { setOverridesOnly(!overridesOnly); setPage(0); }}>
+              Overrides ({overrides.length})
+            </Button>
+          )}
+          <SearchField label="Search owned brawlers" placeholder="Search brawlers"
+            value={query} onChange={value => { setQuery(value); setPage(0); }} />
+          <Button size="sm" variant="outline" onClick={openRoster}>Refresh roster</Button>
+        </div>}
       </header>
       {!rows.length ? <div className="tools">
         <p>Load your Brawl Stars roster to set individual playstyles.</p>
         <Button variant="outline" onClick={openRoster}>Load roster</Button>
-      </div> : !filtered.length ? <p>No matching brawlers.</p> : (
+      </div> : !filtered.length ? <div className="tools">
+        <p>{overridesOnly && !overrides.length ? "All brawlers use the default playstyle." : "No matching brawlers."}</p>
+        <Button size="sm" variant="ghost-muted" onClick={() => {
+          setOverridesOnly(false);
+          setQuery("");
+          setPage(0);
+        }}>Show all</Button>
+      </div> : (
         <>
           <ul className="style-entries">
             {filtered.slice(start, start + pageSize).map(({ name }) => {

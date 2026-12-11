@@ -37,6 +37,12 @@ class Reader:
         if provider != self.vision_provider:
             self.vision_provider = provider
             self.accelerator = provider if provider in ("CUDAExecutionProvider", "DmlExecutionProvider") else None
+            if provider == "CUDAExecutionProvider":
+                import onnxruntime as runtime
+
+                available = runtime.get_available_providers()
+                if provider not in available:
+                    self.accelerator = "DmlExecutionProvider" if "DmlExecutionProvider" in available else None
             self.engine = None
 
     def release(self):

@@ -17,6 +17,8 @@ Extract the ZIP. On Windows, open `Alyp.exe`. On macOS 15 or later, move `Alyp.a
 3. In **Brawlers**, add a brawler and set a goal. To reach 1,000 trophies, enter `1000` under **Trophies** and leave **Matches** and **Wins** at `0`.
 4. On the **Dashboard**, select your device and click **Start**.
 
+If Alyp and your emulator compete for resources, open **Settings → Device & performance**, choose **Power saver**, and click **Save**. The next session uses fewer CPU threads and checks the game less often.
+
 In **Playstyles**, choose a default for the queue. Load your roster with your player tag and Brawl Stars API key to give individual brawlers their own styles. Choose **Default** again to make a brawler follow the queue setting.
 
 ## Credits

@@ -8,7 +8,7 @@ from math import isfinite
 
 import cv2
 
-from .android import Surface
+from .android import Surface, video_pixels
 from .combat import CombatControls, super_target
 from .files import output_file
 from .history import Matches, initialize_history
@@ -19,7 +19,7 @@ from .recording import recorded_frames
 from .session import Update, overlay
 from .settings import BRAWL_BALL, GAME_MODES, TRIO_SHOWDOWN, load, parse
 from .strategy import Strategy
-from .vision import Vision, letterbox
+from .vision import open_vision, letterbox
 
 
 class SimulatedTouch:
@@ -53,6 +53,9 @@ class SimulatedTouch:
 
 
 def video_frames(frames, fps):
+    from av.video.reformatter import VideoReformatter
+
+    reformatter = VideoReformatter()
     step = float(1 / fps)
     previous = None
     for frame in frames:
@@ -62,7 +65,7 @@ def video_frames(frames, fps):
         elif previous is not None:
             stamp = max(previous, stamp)
         previous = stamp
-        yield stamp, frame.to_ndarray(format="bgr24")
+        yield stamp, video_pixels(frame, reformatter)
 
 
 def replay(args):
@@ -153,8 +156,10 @@ def replay(args):
             entry_index = min(matches.index, len(matches.entries) - 1)
             entry = matches.entries[entry_index]
             if vision is None:
-                vision = Vision(settings.provider, threads=settings.threads, low_memory_cpu=settings.low_memory_cpu)
-            start = time.monotonic()
+                vision = open_vision(settings.provider, threads=settings.threads, low_memory_cpu=settings.low_memory_cpu,
+                                     gpu_fp16=settings.gpu_fp16)
+                files.callback(vision.close)
+            start = time.perf_counter()
             frame = Surface(frame.shape, settings.viewport).crop(frame)
             captured_at = recorded.get("captured", now) if trace else now
             network_panel = not menus.lobby.selecting and connection_panel(frame)
@@ -217,12 +222,12 @@ def replay(args):
                         strategy = Strategy()
                 point, text = menus.action or (None, None)
                 menu = {"state": menus.state, "tap": point, "text": text, "result": menus.outcome}
-            elapsed = (time.monotonic() - start) * 1000
+            elapsed = (time.perf_counter() - start) * 1000
             print(
                 json.dumps(
                     {
                         "frame": count,
-                        "ms": round(elapsed, 1),
+                        "ms": round(elapsed, 2),
                         "time": now,
                         "entry": entry_index + 1,
                         "completed": matches.complete,

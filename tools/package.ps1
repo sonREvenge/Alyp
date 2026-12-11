@@ -1,4 +1,4 @@
-param([string]$Python = 'python', [string]$OutputDirectory = 'dist', [switch]$Cuda)
+param([string]$Python = 'python', [string]$OutputDirectory = 'dist', [switch]$Cuda, [switch]$Headless)
 $ErrorActionPreference = 'Stop'
 & $Python -c "import sys, sysconfig; sys.exit(0 if sys.version_info[:2] == (3, 12) and sysconfig.get_platform() == 'win-amd64' else 1)"
 if ($LASTEXITCODE) { throw 'Packaging requires Python 3.12 for Windows x64.' }
@@ -88,7 +88,11 @@ try {
     Copy-Item -LiteralPath assets/dashboard.png -Destination $readmeAssets.FullName
     $env:ALYP_TEST_EXE = Join-Path $bundle 'Alyp.exe'
     $env:ALYP_TEST_LAUNCHER = $env:ALYP_TEST_EXE
-    npm.cmd test --prefix desktop
+    if ($Headless) {
+        npm.cmd run test:headless --prefix desktop
+    } else {
+        npm.cmd test --prefix desktop
+    }
     if ($LASTEXITCODE) { throw 'Portable desktop tests' }
     $archive = Join-Path $output 'Alyp-windows-x64.zip'
     & $Python tools/archive.py $env:ALYP_DIST_DIR $archive

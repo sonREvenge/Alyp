@@ -7,6 +7,14 @@ import numpy as np
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
+def stable_pixels(image):
+    while isinstance(image, np.ndarray):
+        if image.flags.writeable:
+            return False
+        image = image.base
+    return not isinstance(image, (bytearray, memoryview)) or memoryview(image).readonly
+
+
 def pixel_digest(image):
     if image.flags.c_contiguous:
         return sha256(image).digest()

@@ -17,6 +17,24 @@ const echo = `
 const input=require('node:readline').createInterface({input:process.stdin});
 input.on('line',line=>{const data=JSON.parse(line);console.log(JSON.stringify({ok:data.value}));});
 `;
+const sessionService = `
+  const finished = {
+    active: false, state: "Queue complete", phase: "complete", queue_revision: "one",
+    queue: [{ brawler: "Bull" }], preview_cursor: "one:1", image: "last-frame",
+  };
+  let state = { active: false, state: "Ready" };
+  let bots = false;
+  require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+    const data = JSON.parse(line);
+    if (data.cmd === "botStart") bots = true;
+    if (data.cmd === "botStop") bots = false;
+    if (data.cmd === "start") state = { active: true, state: "Playing" };
+    if (data.cmd === "stop" || data.cmd === "finish") state = finished;
+    if (data.remote) state = { active: true, state: "Remote" };
+    const snapshot = bots || state.active ? null : { serial: "A", status: finished };
+    console.log(JSON.stringify({ ok: data.cmd === "completedSession" ? snapshot : state }));
+  });
+`;
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -59,6 +77,101 @@ test("an unserializable request does not poison later replies", async (t) => {
   await assert.rejects(engine.request(circular));
   assert.equal(engine.child, null);
   assert.equal(await engine.request({ value: "recovered" }), "recovered");
+});
+test("idle engines release their process and keep the last preview for the same device", async t => {
+  const engine = create(t, sessionService);
+  engine.idleTimeout = 20;
+  await engine.request({ cmd: "start", serial: "A" });
+  const pid = engine.child.pid;
+  await engine.request({ cmd: "stop" });
+  await stopped(pid);
+  const state = { cmd: "state", serial: "A" };
+  const saved = await engine.request(state);
+  assert.notEqual(engine.child.pid, pid);
+  assert.equal(saved.phase, "complete");
+  assert.equal(saved.queue[0].brawler, "Bull");
+  assert.equal(saved.image, undefined);
+  const preview = await engine.request({ ...state, preview: true, queue_revision: "one" });
+  assert.equal(preview.image, "last-frame");
+  assert.equal(preview.queue, undefined);
+  assert.equal((await engine.request({ ...state, preview: true, cursor: "one:1" })).image, undefined);
+  assert.equal((await engine.request({ ...state, serial: "B" })).state, "Ready");
+  assert.equal((await engine.request(state)).state, "Ready");
+});
+test("an active bot, ongoing session or concurrent start prevents idle shutdown", async t => {
+  const engine = create(t, sessionService);
+  const start = () => engine.request({ cmd: "start", serial: "A" });
+  await start();
+  const original = engine.child;
+  await engine.releaseIdleSession();
+  assert.equal(engine.child, original);
+  await engine.request({ cmd: "stop" });
+  await Promise.all([engine.releaseIdleSession(), start()]);
+  assert.equal(engine.child, original);
+  await engine.request({ cmd: "botStart" });
+  await engine.request({ cmd: "stop" });
+  await engine.releaseIdleSession();
+  assert.equal(engine.child, original);
+  await engine.request({ cmd: "botStop" });
+  await engine.releaseIdleSession();
+  await stopped(original.pid);
+});
+test("a minimized desktop releases a session that ends without another status poll", async t => {
+  const engine = create(t, sessionService);
+  engine.idleTimeout = 30;
+  await engine.request({ cmd: "start", serial: "A" });
+  const pid = engine.child.pid;
+  await engine.releaseIdleSession();
+  assert.equal(engine.child.pid, pid);
+  await engine.request({ cmd: "finish" });
+  await stopped(pid);
+  assert.equal((await engine.request({ cmd: "state", serial: "A" })).state, "Queue complete");
+});
+test("a remote session supersedes a saved local session", async t => {
+  const engine = create(t, sessionService);
+  await engine.request({ cmd: "start", serial: "A" });
+  await engine.request({ cmd: "stop" });
+  await engine.releaseIdleSession();
+  const remote = await engine.request({ cmd: "state", serial: "A", remote: true });
+  assert.equal(remote.state, "Remote");
+  assert.equal(remote.active, true);
+  assert.equal(remote.image, undefined);
+});
+test("provider discovery runs once outside the session and releases its process", async (t) => {
+  const engine = create(t, `
+    require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+      const {cmd, value} = JSON.parse(line);
+      console.log(JSON.stringify({ok: cmd === "inferenceDevices" ? [process.pid] : value}));
+    });
+  `);
+  assert.equal(await engine.request({ value: 41 }), 41);
+  const first = engine.inferenceDevices();
+  assert.equal(engine.inferenceDevices(), first);
+  const [pid] = await first;
+  assert.notEqual(engine.child.pid, pid);
+  await stopped(pid);
+  assert.deepEqual(await engine.inferenceDevices(), [pid]);
+  assert.equal(await engine.request({ value: 42 }), 42);
+});
+test("closing the engine cancels provider discovery without starting a session", async (t) => {
+  const engine = create(t, "setInterval(() => {}, 1000)", 100);
+  const request = assert.rejects(engine.inferenceDevices());
+  const pid = engine.probe.child.pid;
+  assert.equal(engine.child, null);
+  await Promise.all([engine.close(), request]);
+  await stopped(pid);
+  await assert.rejects(engine.inferenceDevices(), /closing/);
+});
+test("a failed provider query can be retried", async (t) => {
+  let attempts = 0;
+  const engine = new Engine({
+    resolveCommand: () => [process.execPath, ["-e", ++attempts === 1
+      ? 'process.stdin.once("data", () => console.log(JSON.stringify({error:"failed query"})))'
+      : 'process.stdin.once("data", () => console.log(JSON.stringify({ok:["cpu"]})))']],
+  });
+  t.after(() => engine.close());
+  await assert.rejects(engine.inferenceDevices(), /failed query/);
+  assert.deepEqual(await engine.inferenceDevices(), ["cpu"]);
 });
 test("a shorter close deadline waits for the actual engine exit", async (t) => {
   const engine = create(

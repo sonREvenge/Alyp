@@ -2,6 +2,7 @@ import React, { useState } from "react";
 
 export function NumberSetting({
   label,
+  ariaLabel,
   className,
   value,
   onChange,
@@ -27,6 +28,7 @@ export function NumberSetting({
         {label}
         <input
           type="number"
+          aria-label={ariaLabel}
           {...{ min, max, step, disabled }}
           value={draft?.text ?? value}
           aria-invalid={invalid || undefined}
@@ -48,16 +50,24 @@ export function NumberSetting({
                   ? "Enter a whole number."
                   : `Use increments of ${step}.`;
             else error = validate?.(number);
-            setDraft({ text: input.value, error });
-            if (!error) onChange(number);
+            const original = draft?.original ?? value;
+            setDraft({ text: input.value, error, original, committed: error ? value : number });
+            if (!error && number !== value) onChange(number);
           }}
           onBlur={() =>
             setDraft(invalid ? { error: draft.error, restored: true } : null)
           }
           onKeyDown={(event) => {
             if (event.key === "Escape" && draft) {
+              event.preventDefault();
               event.stopPropagation();
+              if (!draft.restored && value === draft.committed && draft.original !== value)
+                onChange(draft.original);
               setDraft(null);
+            }
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
             }
           }}
         />

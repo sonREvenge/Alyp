@@ -346,9 +346,15 @@ def device_choices(states, preferred=None, *, executable=None, cancel=None):
     return {serial: state for serial, state in states.items() if serial not in hidden} if hidden else states
 
 
-def discover_devices(remembered=None):
+def discover_devices(remembered=None, *, settle=True):
     executable = adb_path()
     states = device_states(executable=executable)
+    listeners = {}
+
+    def listening(port):
+        if port not in listeners:
+            listeners[port] = _local_listener(port)
+        return listeners[port]
 
     def listed(port):
         return {
@@ -362,7 +368,7 @@ def discover_devices(remembered=None):
     ports = [
         port
         for port in configured_ports
-        if not listed(port) and _local_listener(port)
+        if not listed(port) and listening(port)
     ]
     mumu_groups = _mumu_port_groups()
     preferred_port = emulator_port(remembered or "")
@@ -371,11 +377,11 @@ def discover_devices(remembered=None):
             continue
         ordered = (preferred_port, *group) if preferred_port in group else group
         for port in dict.fromkeys(ordered):
-            if port in ports or _local_listener(port):
+            if port in ports or listening(port):
                 if port not in ports:
                     ports.append(port)
                 break
-    for attempt in range(4):
+    for attempt in range(4 if settle else 0):
         waiting = (
             any(not listed(port) for port in ports)
             or (not states and attempt < 2)
@@ -404,13 +410,14 @@ def discover_devices(remembered=None):
         requests_completed = bool(missing) and connect_port(missing[0])
     if requests_completed:
         states = device_states(executable=executable)
-    if missing and any(not listed(port) for port in missing):
+    if settle and missing and any(not listed(port) for port in missing):
         time.sleep(0.25)
         states = device_states(executable=executable)
     if (
         isinstance(remembered, str) and network_address(remembered)
         and states.get(remembered) in (None, "offline")
         and remembered not in {f"127.0.0.1:{port}" for port in ports}
+        and (settle or preferred_port is None or remembered.startswith("[") or listening(preferred_port))
         and remembered not in {
             f"{host}:{port}"
             for port in configured_ports if (visible := listed(port)) and "device" not in visible

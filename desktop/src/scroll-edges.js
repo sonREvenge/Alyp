@@ -26,8 +26,11 @@ export function useScrollEdges(contentKey, horizontal = false, onMeasure) {
     }
     const observer = new ResizeObserver(update);
     observer.observe(element);
-    if (!horizontal && element.firstElementChild)
+    if (!horizontal && element.firstElementChild) {
       observer.observe(element.firstElementChild);
+      if (element.lastElementChild !== element.firstElementChild)
+        observer.observe(element.lastElementChild);
+    }
     element.addEventListener("scroll", update, { passive: true });
     update();
     return () => {

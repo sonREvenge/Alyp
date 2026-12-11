@@ -15,6 +15,12 @@ class Bots:
     def current_settings(self):
         return parse(tomllib.loads(self.profile))
 
+    def idle(self):
+        return all(
+            not worker.is_alive() and state["connection"] == "Stopped"
+            for worker, _, state, _, _ in self.jobs.values()
+        )
+
     def status(self):
         result = {}
         for name, (worker, stop, state, _, _) in self.jobs.items():

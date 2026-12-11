@@ -458,9 +458,10 @@ test(
           "false",
       );
       assert.equal(await catalog.getAttribute("data-overflow-start"), "true");
-      await page
-        .getByRole("searchbox", { name: "Search brawlers" })
-        .fill("Shelly");
+      await page.keyboard.press("ControlOrMeta+f");
+      const catalogSearch = page.getByRole("searchbox", { name: "Search brawlers" });
+      assert.ok(await catalogSearch.evaluate(input => input === document.activeElement));
+      await catalogSearch.fill("Shelly");
       assert.equal(await page.locator(".brawler-catalog button").count(), 1);
       assert.equal(
         await catalog.evaluate(
@@ -554,7 +555,7 @@ test(
         .getByRole("checkbox", { name: "Attack ignores walls", exact: true })
         .first()
         .check();
-      const scroll = await page.locator(".page").evaluate((element) => {
+      const scroll = await page.getByRole("region", { name: "Queue entry editor" }).evaluate((element) => {
         element.scrollTop = element.scrollHeight;
         return {
           moved: element.scrollTop > 0,
@@ -566,6 +567,13 @@ test(
         .getByRole("button", { name: "Settings", exact: true })
         .click();
       await page.getByLabel("Session limit (minutes)").fill("15");
+      const presets = page.getByRole("group", { name: "Performance preset" });
+      await presets.getByRole("button", { name: "Power saver" }).click();
+      await presets.getByRole("button", { name: "Power saver", pressed: true }).waitFor();
+      await page.getByText("12 FPS", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Undo preset" }).click();
+      await presets.getByRole("button", { name: "Balanced", pressed: true }).waitFor();
+      assert.equal(await page.getByLabel("Session limit (minutes)").inputValue(), "15");
       const reconnectTimeout = page.getByLabel("ADB reconnect timeout (s)");
       assert.equal(await reconnectTimeout.isVisible(), false);
       await page
@@ -1674,6 +1682,9 @@ test(
               return {
                 active: true,
                 queue_revision: revision,
+                queue_index: 0,
+                matches: 2,
+                wins: 0,
                 ...(args.queue_revision !== revision && {
                   queue: [{ brawler: "Hank", wins: 1 }],
                 }),
@@ -1793,6 +1804,9 @@ test(
       await page.getByText("Duo Showdown", { exact: true }).waitFor();
       await page.locator("dt").filter({ hasText: "Current entry" })
         .locator("+ dd").filter({ hasText: "Hank" }).waitFor();
+      const progress = page.getByRole("progressbar", { name: "Wins" });
+      assert.equal(await progress.getAttribute("max"), "1");
+      assert.equal(await progress.getAttribute("value"), "0");
       assert.equal(await confirmPick.count(), 0);
       assert.equal(await page.locator(".dashboard figure").count(), 0);
       await app.evaluate(() => { globalThis.fixtureReturning = true; });
@@ -1813,6 +1827,12 @@ test(
       await page.getByText("Latest game frame", { exact: true }).waitFor();
       await page.getByText(/^(?:1[4-9]|2\d) FPS preview$/).waitFor();
       await page.getByText("40 FPS capture", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Freeze preview" }).click();
+      await page.getByText("Frozen frame", { exact: true }).waitFor();
+      assert.ok(await sessionBar.getByRole("button", { name: "Pause", exact: true }).isEnabled());
+      assert.equal(await page.locator(".debug-rates").count(), 0);
+      await page.getByRole("button", { name: "Resume preview" }).click();
+      await page.getByText("Latest game frame", { exact: true }).waitFor();
       const menuRead = page.locator("#debug-timings div")
         .filter({ has: page.getByText("Last menu read", { exact: true }) })
         .getByText("164 ms", { exact: true });

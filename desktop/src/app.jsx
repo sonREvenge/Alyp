@@ -42,41 +42,32 @@ import { Dialog } from "../ui/Dialog";
 import { Integrations } from "./integrations";
 import { TrophyPush } from "./trophy-push";
 import { QueueDock } from "./queue-dock";
-import { entryStyle, styleName } from "./playstyle-rules";
-import { brawlersByKey } from "./brawler-catalog";
-import { DashboardGreeting, DisplayNameForm, Welcome } from "./display-name";
-import { playerTag, queueMoveLimit, reorderByTrophies, rosterKey, standings, trophyPositions } from "../roster.cjs";
+import { DashboardBanner, QueueSummary } from "./dashboard";
+import { DisplayNameForm, Welcome } from "./display-name";
+import { playerTag, queueMoveLimit, reorderByTrophies, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
+import { interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
+
 const defaultProfile =
   'default_playstyle = "balanced"\n\n[[queue]]\nbrawler = ""\nmatches = 0\n';
-const sessionLabels = new Map([
-  ["starting", "Starting"],
-  ["menu", "In menus"],
-  ["selection", "Selection confirmed"],
-  ["waiting-game", "Waiting for game"],
-  ["waiting-lobby", "Waiting for lobby"],
-  ["waiting-input", "Input suspended"],
-  ["waiting-player", "Locating player"],
-  ["match-intro", "Waiting for match to start"],
-  ["returning-lobby", "Returning to lobby"],
-  ["respawning", "Waiting to respawn"],
-  ["reconnecting", "Reconnecting"],
-  ["recovering-capture", "Restarting capture"],
-  ["playing", "Playing"],
-  ["paused", "Paused"],
-  ["stopping", "Stopping"],
-  ["complete", "Queue complete"],
-]);
-const interruptionPhases = new Set([
-  "waiting-game", "waiting-lobby", "waiting-input", "reconnecting", "recovering-capture",
-]);
-const resultPhases = new Set(["complete", "complete-away", "time-limit"]);
 const deviceStates = new Map([
   ["unauthorized", ["Unauthorized", "Approve USB debugging on the device. Open the device list to check authorization."]],
   ["authorizing", ["Authorizing", "Waiting for Android to authorize this computer."]],
   ["connecting", ["Connecting", "ADB is connecting to the selected device."]],
   ["no permissions", ["Access denied", "Grant this computer access to the Android device."]],
 ]);
+function useMedia(query) {
+  const media = useMemo(() => window.matchMedia(query), [query]);
+  const [matches, setMatches] = useState(media.matches);
+  useEffect(() => {
+    const update = () => setMatches(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, [media]);
+  return matches;
+}
+
 function App() {
   const api = useFileRequests();
   const [page, setPage] = useState("session"),
@@ -91,6 +82,7 @@ function App() {
   }, [sidebar]);
   const sidebarToggle = {
     ref: sidebarButton,
+    "aria-keyshortcuts": "Control+b Meta+b",
     "aria-expanded": sidebar,
     "aria-controls": sidebar ? "app-sidebar" : undefined,
     onClick: () => {
@@ -110,9 +102,8 @@ function App() {
   const background = minimized || hidden;
   const [theme, setTheme] = useState(null);
   const [sidebarDancer, setSidebarDancer] = useState(false);
-  const [systemDark, setSystemDark] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
+  const systemDark = useMedia("(prefers-color-scheme: dark)");
+  const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const resolvedTheme =
     theme === "system" ? (systemDark ? "dark" : "light") : theme;
   const lightChrome = resolvedTheme === "light" && displayName !== "";
@@ -130,9 +121,11 @@ function App() {
   const [manualAddress, setManualAddress] = useState(false);
   const deviceTrigger = useRef(null);
   const addressField = useRef(null);
-  const deviceRequest = useRef(false);
+  const deviceRequest = useRef(null);
   const [status, setStatus] = useState({});
   const [preview] = useState(createPreview);
+  const [previewFrozen, setPreviewFrozen] = useState(false);
+  const streamPreview = page === "debug" && !previewFrozen;
   const [points, setPoints] = useState([]),
     [capture, setCapture] = useState(null);
   const [error, setError] = useState(""),
@@ -157,8 +150,8 @@ function App() {
       compact_preview, ms, timings, delivery, ...s
     } = response;
     if (s.queue_revision && !Array.isArray(s.queue) && sessionQueue.current?.revision !== s.queue_revision) return;
-    if (page === "debug") preview.update(response);
-    const snapshot = JSON.stringify(s);
+    if (streamPreview) preview.update(response);
+    const snapshot = sessionSnapshot(s, page);
     if (snapshot === statusSnapshot.current) return false;
     statusSnapshot.current = snapshot;
     if (Array.isArray(s.queue)) {
@@ -268,12 +261,6 @@ function App() {
         setDisplayName(null);
       });
   }, []);
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = (event) => setSystemDark(event.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
   useLayoutEffect(() => {
     if (!resolvedTheme) return;
     const root = document.documentElement;
@@ -306,9 +293,10 @@ function App() {
   useEffect(() => window.alyp.onWorkspaceError(failure), []);
   useEffect(() => {
     preview.clear();
+    setPreviewFrozen(false);
   }, [page, serial, background]);
   useEffect(() => {
-    if (background || (!serial && !status.active)) return;
+    if (background || displayName === undefined || displayName === "" || (!serial && !status.active)) return;
     let done = false, timer;
     let previewInterval = 80;
     let previewSample = null;
@@ -321,13 +309,13 @@ function App() {
           const cursor = preview.getSnapshot().cursor;
           const s = await api("state", {
             serial,
-            preview: page === "debug",
+            preview: streamPreview,
             cursor,
             queue_revision: sessionQueue.current?.revision,
           });
           if (!done) {
             const livePreview = s.frame_live ?? Boolean(s.active && !s.paused);
-            if (page === "debug" && livePreview) {
+            if (streamPreview && livePreview) {
               if (s.preview_cursor && s.preview_cursor === cursor) {
                 previewInterval = Math.min(previewInterval * 2, 250);
               } else {
@@ -365,16 +353,23 @@ function App() {
       done = true;
       clearTimeout(timer);
     };
-  }, [status.active, page, serial, background]);
-  async function scanDevices(cmd = "devices", discover = true) {
-    if (deviceRequest.current || working.current) return;
-    deviceRequest.current = true;
+  }, [status.active, page, serial, background, displayName, streamPreview]);
+  async function scanDevices(cmd = "devices", { discover = true, quiet = false } = {}) {
+    if (working.current || (deviceRequest.current && (quiet || !deviceRequest.current.quiet))) return;
+    const request = { quiet };
+    deviceRequest.current = request;
     const target = address.trim();
-    setDeviceScan(cmd);
-    setDeviceError(null);
+    if (!quiet) {
+      setDeviceScan(cmd);
+      setDeviceError(null);
+    }
     try {
-      const found = await api(cmd, { address: target, serial, discover });
-      setDevices(Object.fromEntries(Object.entries(found).filter(([, state]) => state !== "offline")));
+      const found = await api(cmd, { address: target, serial, discover, background: quiet });
+      if (deviceRequest.current !== request) return;
+      const visible = Object.entries(found).filter(([, state]) => state !== "offline");
+      setDevices(old => old && Object.keys(old).length === visible.length &&
+        visible.every(([key, value]) => old[key] === value) ? old : Object.fromEntries(visible));
+      if (quiet) setDeviceError(old => old?.command === "devices" ? null : old);
       const usable = Object.keys(found).filter((k) => found[k] === "device");
       if (cmd === "connect" && found[target] === "device") {
         selectDevice(target);
@@ -385,11 +380,15 @@ function App() {
         );
       } else setSerial((old) => old || (usable.length === 1 ? usable[0] : ""));
     } catch (error) {
+      if (deviceRequest.current !== request) return;
       if (cmd === "devices") setDevices(null);
-      setDeviceError({ command: cmd, message: errorMessage(error) });
+      const message = errorMessage(error);
+      setDeviceError(old => old?.command === cmd && old.message === message ? old : { command: cmd, message });
     } finally {
-      deviceRequest.current = false;
-      setDeviceScan(null);
+      if (deviceRequest.current === request) {
+        deviceRequest.current = null;
+        if (!quiet) setDeviceScan(null);
+      }
     }
   }
   function selectDevice(device) {
@@ -453,6 +452,37 @@ function App() {
       setSavedProfile(profile);
     });
   }
+  const shortcut = React.useEffectEvent((event) => {
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.altKey ||
+        !(event.ctrlKey || event.metaKey) || !displayName || busy || quitting || picker ||
+        document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]')) return;
+    switch (event.key.toLowerCase()) {
+      case "f": {
+        const search = document.querySelector('main input[type="search"]:enabled:not([inert] *)');
+        if (!search) return;
+        search.focus();
+        search.select();
+        break;
+      }
+      case "s":
+        if (page !== "profile" && !(page === "settings" && settingsTab === "device")) return;
+        saveProfile();
+        break;
+      case ",":
+        go("settings");
+        break;
+      case "b":
+        sidebarToggle.onClick();
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  useEffect(() => {
+    const handle = (event) => shortcut(event);
+    document.addEventListener("keydown", handle);
+    return () => document.removeEventListener("keydown", handle);
+  }, []);
   const parsed = useMemo(() => readProfile(profile), [profile]);
   const draftQueue = useMemo(
     () => (parsed.error ? [] : (parsed.doc?.queue ?? [{}])),
@@ -478,7 +508,6 @@ function App() {
     [draftQueue, stats],
   );
   const queue = (status.active && status.queue) || draftQueue;
-  const currentBrawlerOnly = queue.length === 1 && !queue[0].brawler;
   const deviceState = devices?.[serial];
   const visibleDevice = deviceState || status.active ? serial : "";
   const deviceReady = deviceState === "device";
@@ -492,11 +521,19 @@ function App() {
       scanDevices();
       return;
     }
-    const refresh = () => scanDevices("devices", !deviceReady);
     const delay = devices === null ? 15000 : picker ? 2000 : deviceReady ? 12000 : 5000;
-    const timer = setTimeout(refresh, delay);
+    let active = true;
+    let timer = setTimeout(refresh, delay);
+    async function refresh() {
+      clearTimeout(timer);
+      if (!deviceRequest.current) {
+        await scanDevices("devices", { discover: !deviceReady || picker, quiet: true });
+      }
+      if (active) timer = setTimeout(refresh, delay);
+    }
     window.addEventListener("focus", refresh);
     return () => {
+      active = false;
       clearTimeout(timer);
       window.removeEventListener("focus", refresh);
     };
@@ -518,10 +555,6 @@ function App() {
   const activeGameMode = status.active && status.game_mode !== "auto"
     ? gameModes.find(([mode]) => mode === status.game_mode)?.[1]
     : null;
-  const playstyle = queueEntry
-    ? styleName(entryStyle(status.active && status.queue ? null : parsed.doc, queueEntry))
-    : null;
-  const portrait = queueEntry?.brawler && brawlersByKey.get(rosterKey(queueEntry.brawler))?.icon;
   const phaseLabel = status.active ? sessionLabels.get(status.phase) : null;
   const sessionLocked = busy || status.phase === "stopping";
   const pendingSelection = status.active && !status.paused && status.phase !== "stopping"
@@ -704,13 +737,19 @@ function App() {
   return (
     <>
       {displayName === "" && <Welcome onSave={saveDisplayName} />}
-      <div
+      {displayName !== undefined && displayName !== "" && <div
         className="shell"
-        hidden={displayName === undefined || displayName === ""}
         aria-busy={busy || quitting}
         inert={quitting}
       >
-        {sidebar && <AppSidebar page={page === "roster" ? "playstyles" : page} navigate={go} toggle={sidebarToggle} background={background} onError={failure} showDancer={sidebarDancer && !background} />}
+        {sidebar && <AppSidebar
+          page={page === "roster" ? "playstyles" : page}
+          navigate={go}
+          toggle={sidebarToggle}
+          background={background}
+          onError={failure}
+          showDancer={sidebarDancer && !background && !reducedMotion}
+        />}
         <main
           className="workspace"
           data-page={page}
@@ -763,46 +802,10 @@ function App() {
               tabIndex={0}
               aria-label="Dashboard controls"
             >
-              <div className="dashboard-banner" data-running={status.active || undefined}>
-                {resolvedTheme && (
-                  <picture aria-hidden="true">
-                    <source media="(max-width: 1440px) and (max-height: 798px) and (max-resolution: 1dppx)"
-                      srcSet={`wallpapers/compact/${resolvedTheme}.webp`} />
-                    <source media="(max-width: 1920px) and (max-height: 1080px) and (max-resolution: 1dppx)"
-                      srcSet={`wallpapers/full-hd/${resolvedTheme}.webp`} />
-                    <img alt="" draggable={false} src={`wallpapers/${resolvedTheme}.webp`} />
-                  </picture>
-                )}
-                <DashboardGreeting name={displayName} />
-              </div>
+              <DashboardBanner theme={resolvedTheme} displayName={displayName} entry={queueEntry} status={status} />
               <div className="dashboard-desk">
-                <dl className="dashboard-queue" aria-label="Queue summary">
-                  {queueEntry && (
-                    <div className="dashboard-brawler">
-                      <dt>{status.active ? "Current entry" : "Up next"}</dt>
-                      <dd>
-                        {portrait && <img src={"brawlers/" + portrait} alt="" width="44" height="44" />}
-                        {queueEntry.brawler || "Current in-game brawler"}
-                      </dd>
-                    </div>
-                  )}
-                  {!currentBrawlerOnly && <div>
-                    <dt>Run order</dt>
-                    <dd>{queue.length} {queue.length === 1 ? "brawler queued" : "brawlers queued"}</dd>
-                  </div>}
-                  {queueEntry && (
-                    <div>
-                      <dt>Playstyle</dt>
-                      <dd>{playstyle}</dd>
-                    </div>
-                  )}
-                  {activeGameMode && (
-                    <div>
-                      <dt>Game mode</dt>
-                      <dd>{activeGameMode}</dd>
-                    </div>
-                  )}
-                </dl>
+                <QueueSummary queue={queue} entry={queueEntry} status={status}
+                  profile={parsed.doc} stats={stats} gameMode={activeGameMode} />
                 <div className="dashboard-controls">
                   <Select
                     modal={false}
@@ -954,6 +957,7 @@ function App() {
             </section>
           ) : page === "debug" ? (
             !background && <Debug openDashboard={() => go("session")}
+              frozen={previewFrozen} setFrozen={setPreviewFrozen}
               {...{ preview, status, statusError, task, api, showTimings, setShowTimings }} />
           ) : page === "settings" ? (
             <section className="page settings-page">
@@ -987,6 +991,7 @@ function App() {
                       <label className="checkbox-label">
                         <Checkbox checked={sidebarDancer} disabled={busy} onCheckedChange={changeSidebarDancer} />
                         Show sidebar dancer
+                        {sidebarDancer && reducedMotion && <span className="muted">Paused by reduced motion</span>}
                       </label>
                     </section>
                     <section className="box settings-card">
@@ -1149,7 +1154,7 @@ function App() {
               active={Boolean(status.active)}
               busy={busy}
               activeIndex={status.queue_index}
-              progress={
+              progress={page === "session" && status.matches != null ? null :
                 status.trophies == null
                   ? status.progress
                   : `${status.progress} (${status.trophies} trophies)`
@@ -1165,7 +1170,7 @@ function App() {
             />
           )}
         </main>
-      </div>
+      </div>}
       {quitting && (
         <div className="closing-overlay" role="status">
           Closing…

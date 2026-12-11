@@ -44,6 +44,8 @@ class Update:
     phase: str | None = None
     captured_at: float | None = None
     game_mode: str | None = None
+    matches: int | None = None
+    wins: int | None = None
 
 
 MODEL_IDLE_SECONDS = 30
@@ -114,7 +116,7 @@ def run(
         if vision is not None:
             if provider == "auto" and vision.provider == "CPUExecutionProvider":
                 provider = "cpu"
-            vision.release_battle_cache()
+            models.close()
         vision = None
         if reader is not None:
             reader.release()
@@ -143,6 +145,7 @@ def run(
         ExitStack() as capture,
         ExitStack() as inputs,
         ExitStack() as touches,
+        ExitStack() as models,
     ):
         recording = (
             inputs.enter_context(Recorder(device, settings, folder))
@@ -275,14 +278,16 @@ def run(
                     notify(Update(None, "Loading models", [], phase="starting"))
                     if interrupted():
                         continue
-                    from .vision import Vision
+                    from .vision import open_vision
 
-                    vision = Vision(
+                    vision = open_vision(
                         provider,
                         threads=settings.threads,
                         low_memory_cpu=settings.low_memory_cpu,
+                        gpu_fp16=settings.gpu_fp16,
                         defer_battle=True,
                     )
+                    models.callback(vision.close)
                     if ended():
                         break
                     if menus is None:
@@ -389,7 +394,9 @@ def run(
                 if reported_provider != vision.provider:
                     reported_provider = vision.provider
                     reader.use_provider(reported_provider)
-                    notify(Update(None, "GPU inference unavailable. Switched to CPU.", []))
+                    message = ("GPU inference unavailable. Switched to CPU." if reported_provider == "CPUExecutionProvider"
+                               else f"Switched to {reported_provider}.")
+                    notify(Update(None, message, []))
                 if interrupted():
                     continue
                 now = time.monotonic()
@@ -624,6 +631,8 @@ def run(
                             "capture_started": capture_started,
                         },
                         queue_index=None if matches.complete else matches.index,
+                        matches=matches.count,
+                        wins=matches.wins,
                         trophies=matches.trophies,
                         goals=tuple(matches.goals),
                         selection=menus.selection,

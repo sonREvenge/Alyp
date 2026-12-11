@@ -90,11 +90,14 @@ class DesktopSession:
 
     def dispatch(self, request):
         command = request["cmd"]
+        if command == "completedSession":
+            if self.bots and not self.bots.idle():
+                return None
+            return self.control.completed_session() if self.control else {}
         if command == "inferenceDevices":
-            from .inference_runtime import PROVIDERS
-            import onnxruntime as runtime
+            from .inference_runtime import PROVIDERS, available_providers
 
-            installed = runtime.get_available_providers()
+            installed = available_providers()
             return [key for key, name in PROVIDERS.items() if name in installed]
         if command == "importPylaQueue":
             return import_pyla_queue(Path(request["path"]))
@@ -126,7 +129,7 @@ class DesktopSession:
         if command == "devices":
             if request.get("discover") is False:
                 return device_choices(device_states(timeout=2), request.get("serial"))
-            return discover_devices(request.get("serial"))
+            return discover_devices(request.get("serial"), settle=not request.get("background"))
         if command == "connect":
             _, states = connect_with_states(request["address"])
             return device_choices(states, request["address"])
