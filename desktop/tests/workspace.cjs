@@ -1671,6 +1671,7 @@ test(
                 "The running Alyp session on selection-fixture did not respond.",
               );
             if (command === "state" && args.preview) {
+              if (!globalThis.fixturePreviewRequests) globalThis.previewStarted = performance.now();
               globalThis.fixturePreviewRequests++;
               if (globalThis.fixtureReconnecting)
                 globalThis.reconnectPollTimes.push(performance.now());
@@ -1973,6 +1974,11 @@ test(
       await sessionBar.waitFor({ state: "detached" });
       assert.deepEqual(errors, []);
     } catch (error) {
+      const sample = await app.evaluate(() => {
+        if (!globalThis.fixturePreviewRequests) return null;
+        return { requests: globalThis.fixturePreviewRequests, elapsed: performance.now() - globalThis.previewStarted };
+      });
+      if (sample) t.diagnostic(`${sample.requests} preview requests in ${Math.round(sample.elapsed)} ms`);
       console.error(
         await (await app.firstWindow()).locator("body").innerText(),
       );

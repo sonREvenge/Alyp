@@ -46,7 +46,7 @@ import { DashboardBanner, QueueSummary } from "./dashboard";
 import { DisplayNameForm, Welcome } from "./display-name";
 import { playerTag, queueMoveLimit, reorderByTrophies, standings, trophyPositions } from "../roster.cjs";
 import { palettes, themeOptions } from "../themes.cjs";
-import { interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
+import { PreviewClock, interruptionPhases, resultPhases, sessionLabels, sessionSnapshot } from "./session-state";
 
 const defaultProfile =
   'default_playstyle = "balanced"\n\n[[queue]]\nbrawler = ""\nmatches = 0\n';
@@ -297,13 +297,16 @@ function App() {
   }, [page, serial, background]);
   useEffect(() => {
     if (background || displayName === undefined || displayName === "" || (!serial && !status.active)) return;
-    let done = false, timer;
-    let previewInterval = 80;
-    let previewSample = null;
+    let done = false, timer, animation, clock;
+    const onFrame = () => {
+      if (done) return;
+      if (performance.now() + 1 >= clock.due) poll();
+      else animation = requestAnimationFrame(onFrame);
+    };
     const poll = async () => {
       if (done) return;
       const started = performance.now();
-      let delay = 1000;
+      let delay = 1000, live = false;
       try {
         if (!working.current) {
           const cursor = preview.getSnapshot().cursor;
@@ -314,29 +317,14 @@ function App() {
             queue_revision: sessionQueue.current?.revision,
           });
           if (!done) {
-            const livePreview = s.frame_live ?? Boolean(s.active && !s.paused);
-            if (streamPreview && livePreview) {
-              if (s.preview_cursor && s.preview_cursor === cursor) {
-                previewInterval = Math.min(previewInterval * 2, 250);
-              } else {
-                const sample = s.timings;
-                const sameCapture = sample && previewSample
-                  && sample.capture_started === previewSample.capture_started;
-                const frames = sameCapture ? sample.used - previewSample.used : 0;
-                const elapsed = sameCapture ? sample.sample_time - previewSample.sample_time : 0;
-                previewInterval = frames > 0 && elapsed > 0
-                  ? Math.max(50, Math.min(250, elapsed * 1000 / frames))
-                  : 80;
-                previewSample = sample;
-              }
-              delay = Math.max(16, previewInterval - (performance.now() - started));
-            } else {
-              previewSample = null;
-              previewInterval = 80;
-            }
             setStatusError("");
             setDismissedStatusError("");
             if (accept(s) === false && !s.active) delay = 2000;
+            live = streamPreview && (s.frame_live ?? Boolean(s.active && !s.paused));
+            if (live) {
+              clock ??= new PreviewClock();
+              clock.next(s, cursor, started, performance.now());
+            }
           }
         }
       } catch (e) {
@@ -345,13 +333,18 @@ function App() {
           setStatusError(errorMessage(e));
         }
       } finally {
-        if (!done) timer = setTimeout(poll, delay);
+        if (!live) clock = null;
+        if (!done) {
+          if (clock?.alignToDisplay) animation = requestAnimationFrame(onFrame);
+          else timer = setTimeout(poll, clock ? Math.ceil(clock.due - performance.now()) : delay);
+        }
       }
     };
-    timer = setTimeout(poll, 250);
+    timer = setTimeout(poll, streamPreview ? 0 : 250);
     return () => {
       done = true;
       clearTimeout(timer);
+      cancelAnimationFrame(animation);
     };
   }, [status.active, page, serial, background, displayName, streamPreview]);
   async function scanDevices(cmd = "devices", { discover = true, quiet = false } = {}) {

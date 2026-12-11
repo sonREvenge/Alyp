@@ -2,7 +2,43 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { performanceMode, performanceModes, performanceSettings } = require("../src/performance.js");
 const { trophyChange } = require("../src/history-result.js");
-const { sessionSnapshot } = require("../src/session-state.js");
+const { PreviewClock, sessionSnapshot } = require("../src/session-state.js");
+
+function frame(used, fps = 20, capture = 1) {
+  return {
+    preview_cursor: String(used),
+    timings: { used, sample_time: used / fps, capture_started: capture },
+  };
+}
+
+test("the preview keeps a steady cadence without catching up in bursts", () => {
+  const clock = new PreviewClock();
+  assert.equal(clock.next(frame(0), null, 0, 3), 80);
+  for (let i = 1; i <= 20; i++) {
+    const started = clock.due + i % 8;
+    const due = clock.next(frame(i), String(i - 1), started, started + 8);
+    assert.ok(Math.abs(due - (80 + i * 50)) < 0.001);
+    assert.equal(clock.alignToDisplay, false);
+  }
+  assert.equal(clock.next(frame(21), "20", 1150, 1160), 1200);
+  assert.equal(clock.alignToDisplay, true);
+  assert.equal(clock.next(frame(22), "21", 1200, 1290), 1306);
+  assert.equal(clock.next(frame(0, 4, 2), "22", 1306, 1312), 1386);
+  assert.equal(clock.alignToDisplay, false);
+  assert.equal(clock.next(frame(1, 4, 2), "0", 1386, 1392), 1636);
+});
+
+test("the preview caps fast feeds at 20 FPS and backs off on an unchanged image", () => {
+  const clock = new PreviewClock();
+  clock.next(frame(1, 60), null, 0, 0);
+  assert.equal(clock.next(frame(2, 60), "1", 130, 131), 180);
+  assert.equal(clock.alignToDisplay, true);
+  assert.equal(clock.next(frame(2, 60), "2", 180, 181), 280);
+  assert.equal(clock.alignToDisplay, false);
+  assert.equal(clock.next(frame(2, 60), "2", 280, 281), 480);
+  assert.equal(clock.next(frame(2, 60), "2", 480, 481), 730);
+  assert.equal(clock.next(frame(3, 60), "2", 730, 731), 780);
+});
 
 test("live actions only refresh the dashboard and recording sizes only refresh logs", () => {
   const status = {
