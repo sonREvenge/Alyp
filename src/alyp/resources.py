@@ -25,7 +25,7 @@ def configure_opencv():
         else:
             fix = "Extract the entire Windows ZIP into a new folder and open Alyp.exe there."
         raise RuntimeError(f"Could not load OpenCV (cv2). {fix}") from error
-    cv2.setNumThreads(1)
+    cv2.setNumThreads(0)
     return cv2
 
 
