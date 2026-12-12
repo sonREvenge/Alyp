@@ -7,10 +7,6 @@ from functools import lru_cache
 from pathlib import Path
 from weakref import finalize
 
-import cv2
-import numpy as np
-
-from ._vision_native import charged
 from .settings import brawler_key, catalog_by_key
 
 MAX_BYTES = 64 * 1024
@@ -273,6 +269,11 @@ class PylaStyle:
     def run(
         self, objects, player, terrain, ratio, entry, frame, controls, showdown, now
     ):
+        import cv2
+        import numpy as np
+
+        from ._vision_native import charged
+
         width = 1080 * ratio
 
         def box(obj):

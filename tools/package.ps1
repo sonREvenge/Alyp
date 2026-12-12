@@ -86,7 +86,18 @@ try {
     Copy-Item -LiteralPath README.md,profile.toml -Destination $bundle
     $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $bundle 'assets')
     Copy-Item -LiteralPath assets/dashboard.png -Destination $readmeAssets.FullName
-    $env:ALYP_TEST_EXE = Join-Path $bundle 'Alyp.exe'
+    $candidate = Join-Path $stage.FullName 'Alyp-windows-x64.zip'
+    & $Python tools/archive.py $env:ALYP_DIST_DIR $candidate
+    if ($LASTEXITCODE) { throw 'ZIP' }
+    $extracted = Join-Path $stage.FullName 'Extracted ZIP'
+    & $Python -m zipfile -e $candidate $extracted
+    if ($LASTEXITCODE) { throw 'Extract portable ZIP' }
+    $version = (Get-Content -LiteralPath 'desktop/package.json' -Raw | ConvertFrom-Json).version
+    foreach ($name in 'Alyp.exe','alyp-ui.exe') {
+        $binary = Get-Item -LiteralPath (Join-Path $extracted "Alyp/$name")
+        if ($binary.VersionInfo.ProductVersion -ne $version) { throw "Expected $name version $version." }
+    }
+    $env:ALYP_TEST_EXE = Join-Path $extracted 'Alyp/Alyp.exe'
     $env:ALYP_TEST_LAUNCHER = $env:ALYP_TEST_EXE
     if ($Headless) {
         npm.cmd run test:headless --prefix desktop
@@ -94,9 +105,10 @@ try {
         npm.cmd test --prefix desktop
     }
     if ($LASTEXITCODE) { throw 'Portable desktop tests' }
+    New-Item -ItemType Directory -Force -Path $output | Out-Null
     $archive = Join-Path $output 'Alyp-windows-x64.zip'
-    & $Python tools/archive.py $env:ALYP_DIST_DIR $archive
-    if ($LASTEXITCODE) { throw 'ZIP' }
+    if (Test-Path -LiteralPath $archive -PathType Container) { throw "Expected a file at $archive" }
+    Move-Item -LiteralPath $candidate -Destination $archive -Force
     Write-Output $archive
 } finally {
     Pop-Location

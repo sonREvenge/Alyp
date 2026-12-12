@@ -81,7 +81,7 @@ test("packaged engine executes an imported playstyle on a combat frame", { skip:
     : path.join(app, "alyp-engine.exe");
   const profile = path.join(folder, "profile.toml");
   await writeFile(profile, [
-    'provider = "cpu"', "confidence = 0.3", "[pyla_styles]",
+    'provider = "cpu"', "threads = 2", "confidence = 0.3", "[pyla_styles]",
     'Right = "movement = (JOYSTICK_RADIUS, 0)"',
     "[[queue]]", 'brawler = "Colt"', 'style = "pyla:Right"',
   ].join("\n"));
@@ -180,22 +180,31 @@ test(
     const executable = mac
       ? path.resolve(path.dirname(process.env.ALYP_TEST_EXE), "../Resources/engine/alyp-engine")
       : path.resolve(process.env.ALYP_TEST_EXE);
+    const env = mac ? process.env : {
+      ...process.env,
+      PATH: path.join(process.env.SystemRoot, "System32"),
+      PYTHONHOME: "",
+      PYTHONPATH: "",
+    };
     const invoke = async (command, args = []) => {
       const { stdout } = await run(
         executable, [command, ...args, "--config", config], {
-          cwd: folder, windowsHide: true, timeout: 75000,
+          cwd: folder, env, windowsHide: true, timeout: 75000,
         },
       );
       return JSON.parse(stdout);
     };
     await writeFile(config, 'provider = "cpu"\nthreads = 1\n');
     const info = await invoke("doctor");
+    assert.equal(info.version, require("../package.json").version);
     assert.equal(info.provider, "CPUExecutionProvider");
+    assert.match(info.opencv, /^4\./);
+    assert.equal(info.opencv_threads, 1);
     if (mac) {
       assert.ok(info.providers.includes("CoreMLExecutionProvider"));
     } else {
       assert.ok(info.providers.some((p) => ["CUDAExecutionProvider", "DmlExecutionProvider"].includes(p)));
-      await run(executable, ["_probe-cuda", "--cpu"], { cwd: folder, windowsHide: true, timeout: 15000 });
+      await run(executable, ["_probe-cuda", "--cpu"], { cwd: folder, env, windowsHide: true, timeout: 15000 });
     }
     assert.equal(info.terrain_model, "terrain_cpu.onnx");
     const exported = await invoke("replay", [screenshot, "--output", video]);

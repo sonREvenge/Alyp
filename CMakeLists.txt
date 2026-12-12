@@ -21,7 +21,10 @@ install(DIRECTORY assets/menus DESTINATION alyp/assets)
 if(WIN32)
     install(DIRECTORY assets/models DESTINATION alyp/assets)
 elseif(APPLE)
-    install(DIRECTORY assets/models DESTINATION alyp/assets PATTERN "*_bgr.onnx" EXCLUDE PATTERN "*_fp16.onnx" EXCLUDE)
+    install(DIRECTORY assets/models DESTINATION alyp/assets
+        PATTERN "*_bgr.onnx" EXCLUDE
+        PATTERN "*_fp16.onnx" EXCLUDE
+        PATTERN "*_dml.onnx" EXCLUDE)
 else()
     install(DIRECTORY assets/models DESTINATION alyp/assets PATTERN "*_bgr.onnx" EXCLUDE)
 endif()

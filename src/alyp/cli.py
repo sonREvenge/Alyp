@@ -8,7 +8,9 @@ from contextlib import closing
 from pathlib import Path
 from time import perf_counter
 
+from . import __version__
 from .adb import connect, discover_devices
+from .resources import configure_opencv
 from .settings import load
 
 
@@ -57,9 +59,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command in ("doctor", "replay"):
-            import cv2
-
-            cv2.setNumThreads(1)
+            cv2 = configure_opencv()
         if args.command == "devices":
             for serial, state in discover_devices().items():
                 print(serial, state, sep="\t")
@@ -72,11 +72,10 @@ def main(argv=None):
 
             if args.image:
                 return desktop(args.config, args.image, args.output)
-            import cv2
+            configure_opencv()
 
             from .android import INITIAL_CAPTURE_TIMEOUT, Device
 
-            cv2.setNumThreads(1)
             with TemporaryDirectory() as folder:
                 image = Path(folder) / "capture.png"
                 image.write_bytes(Device(args.device).screenshot(encoded=True, timeout=INITIAL_CAPTURE_TIMEOUT))
@@ -100,8 +99,10 @@ def main(argv=None):
 
             settings = load(args.config)
             info = {
+                "version": __version__,
                 "system": platform.system(),
                 "arch": platform.machine(),
+                "opencv": cv2.__version__,
                 "opencv_threads": cv2.getNumThreads(),
             }
             if args.device:

@@ -181,7 +181,7 @@ class Vision:
         self.options = self._session_options(provider, self.threads)
         self.pose_options = {}
         self.pose_worker = None
-        if provider == "CPUExecutionProvider" and self.threads >= 4:
+        if provider == "CPUExecutionProvider" and self.threads >= 2:
             objective_threads = self.threads // 2
             self.pose_options = {
                 "entities": self._session_options(provider, self.threads - objective_threads),

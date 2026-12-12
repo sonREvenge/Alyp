@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 
@@ -6,6 +7,26 @@ def asset_folder():
     package = Path(__file__).resolve().parent
     bundled = package / "assets"
     return bundled if bundled.is_dir() else package.parents[1] / "assets"
+
+
+def configure_opencv():
+    try:
+        import cv2
+
+        if not hasattr(cv2, "setNumThreads"):
+            raise ImportError("Incomplete OpenCV installation", name="cv2")
+    except ImportError as error:
+        if error.name not in ("cv2", "cv2.cv2"):
+            raise
+        if not getattr(sys, "frozen", False):
+            fix = "Run python -m pip install opencv-python in the environment running Alyp."
+        elif sys.platform == "darwin":
+            fix = "Extract a fresh copy of Alyp.app from the macOS ZIP."
+        else:
+            fix = "Extract the entire Windows ZIP into a new folder and open Alyp.exe there."
+        raise RuntimeError(f"Could not load OpenCV (cv2). {fix}") from error
+    cv2.setNumThreads(1)
+    return cv2
 
 
 def available_cpu_count():

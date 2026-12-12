@@ -9,6 +9,7 @@ from uuid import uuid4
 from .adb import Cancelled, devices, emulator_boot, emulator_identity, emulator_port, emulator_transports
 from .history import data_folder, user_data_folder
 from .ipc import Endpoint
+from .resources import configure_opencv
 from .settings import MENU_FRAME_MAX_AGE, brawler_key
 from .events import EventWriter
 
@@ -412,11 +413,10 @@ class Controller:
                 self.events = events
                 events.emit("Connecting to Android")
                 try:
-                    import cv2
+                    configure_opencv()
 
                     from .android import Device
 
-                    cv2.setNumThreads(1)
                     device = Device(self.serial, cancel=self.stop_event.is_set)
                     if self.stop_event.is_set():
                         raise Cancelled()

@@ -16,8 +16,9 @@ SOURCE = (
     "opencv_python-4.14.0.94.tar.gz"
 )
 SOURCE_SHA256 = "afadc76a38a07713a4c2b4702da917cf0ed489be57e2a40a34e670189731de7d"
+SCIKIT_BUILD = "scikit-build==0.19.1"
 CMAKE_ARGS = (
-    "-DBUILD_LIST=core,imgproc,imgcodecs,dnn,python3 "
+    "-DBUILD_LIST=core,imgproc,imgcodecs,python3 "
     "-DWITH_FFMPEG=OFF -DWITH_OPENEXR=OFF -DWITH_JASPER=OFF"
 )
 PYTHON_TAG = f"cp{sys.version_info.major}{sys.version_info.minor}"
@@ -36,6 +37,9 @@ def prepare_source(work):
     with tarfile.open(archive) as source:
         source.extractall(work, filter="data")
     setup, = work.glob("opencv_python-*/setup.py")
+    project = setup.with_name("pyproject.toml")
+    dependencies = project.read_text(encoding="utf-8")
+    project.write_text(dependencies.replace("scikit-build>=0.14.0", SCIKIT_BUILD), encoding="utf-8")
     script = setup.read_text(encoding="utf-8")
     if script.count(REQUIRED_PACKAGE_FILE) != 1:
         raise ValueError("Unexpected OpenCV package layout")
@@ -49,7 +53,10 @@ def cache_directory():
     result = subprocess.run([*pip, "cache", "dir"], capture_output=True, text=True)
     if result.returncode:
         return None
-    config = "\n".join((SOURCE_SHA256, CMAKE_ARGS, *OPTIONAL_PACKAGE_FILES, sys.implementation.cache_tag, sysconfig.get_platform()))
+    config = "\n".join((
+        SOURCE_SHA256, SCIKIT_BUILD, CMAKE_ARGS, *OPTIONAL_PACKAGE_FILES,
+        sys.implementation.cache_tag, sysconfig.get_platform(),
+    ))
     return Path(result.stdout.strip()) / "alyp-opencv" / sha256(config.encode()).hexdigest()[:24]
 
 

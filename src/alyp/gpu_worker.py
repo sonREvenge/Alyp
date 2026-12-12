@@ -7,6 +7,7 @@ import numpy as np
 
 from ._vision_native import same_canvas
 from .inference_runtime import PROVIDERS, cuda_package
+from .resources import configure_opencv
 
 MASK_BYTES = 480 * 832
 
@@ -17,6 +18,7 @@ def _serve(channel, backend, options, runtime_dir):
     try:
         if runtime_dir is not None:
             sys.path.insert(0, str(runtime_dir))
+        configure_opencv()
         from .vision import Vision, ort
 
         if runtime_dir is not None and not Path(ort.__file__).resolve().is_relative_to(runtime_dir.resolve()):
