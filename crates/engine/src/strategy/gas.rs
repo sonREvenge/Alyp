@@ -27,19 +27,22 @@ pub(super) fn clearance(mask: &Terrain, w: usize, h: usize) -> Vec<u8> {
         }
     }
     let mut connected = false;
-    for i in 0..field.len() {
-        if field[i] != 0 {
-            continue;
-        }
-        let x = i % w;
-        if x > 0 && field[i - 1] == 0
-            || x + 1 < w && field[i + 1] == 0
-            || i >= w && field[i - w] == 0
-            || i + w < field.len() && field[i + w] == 0
-        {
-            connected = true;
-        } else {
-            field[i] = SAFE;
+    for y in 0..h {
+        let row_start = y * w;
+        for x in 0..w {
+            let i = row_start + x;
+            if field[i] != 0 {
+                continue;
+            }
+            if x > 0 && field[i - 1] == 0
+                || x + 1 < w && field[i + 1] == 0
+                || y > 0 && field[i - w] == 0
+                || y + 1 < h && field[i + w] == 0
+            {
+                connected = true;
+            } else {
+                field[i] = SAFE;
+            }
         }
     }
     if !connected || !field.contains(&SAFE) {
@@ -50,20 +53,36 @@ pub(super) fn clearance(mask: &Terrain, w: usize, h: usize) -> Vec<u8> {
 }
 
 pub(super) fn propagate(field: &mut [u8], w: usize) {
-    for i in 0..field.len() {
-        if i >= w {
-            field[i] = field[i].min(field[i - w] + 1);
-        }
-        if i % w > 0 {
-            field[i] = field[i].min(field[i - 1] + 1);
+    if w == 0 {
+        return;
+    }
+    let h = field.len() / w;
+    for y in 0..h {
+        let row_start = y * w;
+        for x in 0..w {
+            let i = row_start + x;
+            let mut v = field[i];
+            if y > 0 {
+                v = v.min(field[i - w] + 1);
+            }
+            if x > 0 {
+                v = v.min(field[i - 1] + 1);
+            }
+            field[i] = v;
         }
     }
-    for i in (0..field.len()).rev() {
-        if i + w < field.len() {
-            field[i] = field[i].min(field[i + w] + 1);
-        }
-        if i % w + 1 < w {
-            field[i] = field[i].min(field[i + 1] + 1);
+    for y in (0..h).rev() {
+        let row_start = y * w;
+        for x in (0..w).rev() {
+            let i = row_start + x;
+            let mut v = field[i];
+            if y + 1 < h {
+                v = v.min(field[i + w] + 1);
+            }
+            if x + 1 < w {
+                v = v.min(field[i + 1] + 1);
+            }
+            field[i] = v;
         }
     }
 }

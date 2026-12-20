@@ -4,7 +4,7 @@ use crate::frame::Frame;
 #[derive(Default)]
 pub(super) struct Perception {
     last: Option<(f64, usize, usize)>,
-    previous_frame: Option<Frame>,
+    previous_samples: Option<[u8; 240]>,
     scratch: Vec<Track>,
     pub camera: Point,
     pub enemies: Vec<Track>,
@@ -26,27 +26,45 @@ fn delta(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1]]
 }
 
-fn shift(old: &Frame, new: &Frame) -> Point {
-    let (w, h) = (old.w, old.h);
+fn sample_green(frame: &Frame) -> [u8; 240] {
+    let (w, h) = (frame.w, frame.h);
+    let mut out = [0u8; 240];
+    if w < 96 || h < 80 {
+        return out;
+    }
+    let xs: [usize; 20] = std::array::from_fn(|i| (w / 6 + i * w / 30) * 3 + 1);
+    for j in 0..12 {
+        let row = frame.row(h / 6 + j * h / 18);
+        let dst = &mut out[j * 20..(j + 1) * 20];
+        for (d, &x) in dst.iter_mut().zip(&xs) {
+            *d = row[x];
+        }
+    }
+    out
+}
+
+fn shift_samples(old: &[u8; 240], new: &Frame) -> Point {
+    let (w, h) = (new.w, new.h);
     if w < 96 || h < 80 {
         return [0.; 2];
     }
-    let loss = |dx: isize, dy: isize| {
+    let ys: [usize; 12] = std::array::from_fn(|j| h / 6 + j * h / 18);
+    let xs: [usize; 20] = std::array::from_fn(|i| w / 6 + i * w / 30);
+    let loss = |dx: isize, dy: isize, limit: usize| {
         let mut sum = 0usize;
-        for j in 0..12 {
-            let y = h / 6 + j * h / 18;
-            let a = old.row(y);
+        for (j, &y) in ys.iter().enumerate() {
+            let a = &old[j * 20..(j + 1) * 20];
             let b = new.row(y.wrapping_add_signed(dy));
-            for i in 0..20 {
-                let x = w / 6 + i * w / 30;
-                sum += a[x * 3 + 1]
-                    .abs_diff(b[x.wrapping_add_signed(dx) * 3 + 1])
-                    .min(48) as usize;
+            for (&av, &x) in a.iter().zip(&xs) {
+                sum += av.abs_diff(b[x.wrapping_add_signed(dx) * 3 + 1]).min(48) as usize;
+            }
+            if sum >= limit {
+                return sum;
             }
         }
         sum
     };
-    let base = loss(0, 0);
+    let base = loss(0, 0, usize::MAX);
     if base < 240 {
         return [0.; 2];
     }
@@ -58,7 +76,10 @@ fn shift(old: &Frame, new: &Frame) -> Point {
         for j in -radius..=radius {
             for i in -radius..=radius {
                 let (dx, dy) = (x + i * step, y + j * step);
-                let cost = loss(dx, dy);
+                if dx == best.1 && dy == best.2 {
+                    continue;
+                }
+                let cost = loss(dx, dy, best.0);
                 if cost < best.0 {
                     best = (cost, dx, dy)
                 }
@@ -74,6 +95,14 @@ fn shift(old: &Frame, new: &Frame) -> Point {
         return [0.; 2];
     }
     [best.1 as f64 / h as f64, best.2 as f64 / h as f64]
+}
+
+#[cfg(test)]
+fn shift(old: &Frame, new: &Frame) -> Point {
+    if old.w < 96 || old.h < 80 {
+        return [0.; 2];
+    }
+    shift_samples(&sample_green(old), new)
 }
 
 fn associate(
@@ -300,15 +329,15 @@ impl Perception {
         {
             dt = stamp - t;
             if tick.settings.camera_tracking
-                && let Some(old) = &self.previous_frame
+                && let Some(old) = &self.previous_samples
             {
-                pan = shift(old, f);
+                pan = shift_samples(old, f);
             }
         } else {
             self.reset();
         }
         self.last = Some((stamp, f.w, f.h));
-        self.previous_frame = tick.settings.camera_tracking.then(|| f.clone());
+        self.previous_samples = tick.settings.camera_tracking.then(|| sample_green(f));
         for (v, d) in self.camera.iter_mut().zip(pan) {
             *v += d
         }

@@ -105,19 +105,23 @@ pub fn decode(
         anchors > 0 && anchors * channels == values.len() && !labels.is_empty(),
         "Unexpected pose model output shape"
     );
-    let mut candidates = Vec::new();
+    let mut candidates = Vec::with_capacity(32);
+    let score_base = 4 * anchors;
     for anchor in 0..anchors {
-        let at = |field: usize| values[field * anchors + anchor];
         let mut class = 0;
-        let mut score = at(4);
+        let mut score = values[score_base + anchor];
         for i in 1..labels.len() {
-            let v = at(4 + i);
+            let v = values[(4 + i) * anchors + anchor];
             if v > score {
                 score = v;
                 class = i;
             }
         }
-        if score < confidence || score <= 0. || !(0..channels).all(|i| at(i).is_finite()) {
+        if score < confidence || score <= 0. {
+            continue;
+        }
+        let at = |field: usize| values[field * anchors + anchor];
+        if !(0..channels).all(|i| at(i).is_finite()) {
             continue;
         }
         let (w, h) = (at(2), at(3));

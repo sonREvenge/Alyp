@@ -17,9 +17,35 @@ pub(super) struct Picture {
 
 impl Picture {
     pub fn is_blank(&self) -> bool {
-        let dark = |y| self.frame.row(y).iter().all(|&channel| channel <= 16);
-        dark(self.frame.h / 2) && (0..self.frame.h).all(dark)
+        #[cfg(target_arch = "x86_64")]
+        let fast = std::is_x86_feature_detected!("avx2");
+        let dark = |y| {
+            let row = self.frame.row(y);
+            #[cfg(target_arch = "x86_64")]
+            if fast && row.len() >= 32 {
+                return unsafe { row_dark_avx2(row) };
+            }
+            row.iter().all(|&channel| channel <= 16)
+        };
+        let mid = self.frame.h / 2;
+        dark(mid) && (0..self.frame.h).all(|y| y == mid || dark(y))
     }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn row_dark_avx2(row: &[u8]) -> bool {
+    use std::arch::x86_64::*;
+    let limit = _mm256_set1_epi8(16);
+    let (chunks, tail) = row.as_chunks::<32>();
+    for chunk in chunks {
+        let v = wide::bytemuck::cast(*chunk);
+        let over = _mm256_subs_epu8(v, limit);
+        if _mm256_testz_si256(over, over) == 0 {
+            return false;
+        }
+    }
+    tail.iter().all(|&channel| channel <= 16)
 }
 
 #[derive(Default)]
@@ -139,6 +165,21 @@ mod tests {
         assert!(Arc::ptr_eq(&preview.image(true)?, small));
         let full = Frame::decode(&preview.image(false)?)?;
         assert_eq!([full.w, full.h], [1600, 900]);
+        Ok(())
+    }
+
+    #[test]
+    fn blank_check_preserves_faint_pixels_and_unaligned_tails() -> Result<()> {
+        let mut picture = plain(33, 3)?;
+        let mut pixels = vec![16; 33 * 3 * 3];
+        picture.frame = Frame::bgr(33, 3, pixels.clone())?;
+        assert!(picture.is_blank());
+        for i in [0, 98, 99, 131, 197, 296] {
+            pixels[i] = 17;
+            picture.frame = Frame::bgr(33, 3, pixels.clone())?;
+            assert!(!picture.is_blank(), "byte {i}");
+            pixels[i] = 16;
+        }
         Ok(())
     }
 

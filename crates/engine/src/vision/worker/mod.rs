@@ -215,11 +215,12 @@ impl Inference for Remote {
     }
 }
 
-fn send(value: &Value) -> Result<()> {
-    let mut bytes = serde_json::to_vec(value)?;
-    bytes.push(b'\n');
+fn send(value: &Value, buf: &mut Vec<u8>) -> Result<()> {
+    buf.clear();
+    serde_json::to_writer(&mut *buf, value)?;
+    buf.push(b'\n');
     let mut out = io::stdout().lock();
-    out.write_all(&bytes)?;
+    out.write_all(buf)?;
     out.flush()?;
     Ok(())
 }
@@ -268,7 +269,8 @@ fn serve(paths: &Paths) -> Result<()> {
     let mut options = Options::new(paths.assets().join("models"), &runtime, &settings, provider);
     options.graph = setup.graph && provider == Provider::Cuda;
     let mut engine = Native::new(options)?;
-    send(&json!({ "models": engine.models() }))?;
+    let mut out_buf = Vec::with_capacity(4096);
+    send(&json!({ "models": engine.models() }), &mut out_buf)?;
     let mut image = Input::default();
     while read(&mut reader, &mut line)? {
         let had_map = engine.models().terrain.is_some();
@@ -303,14 +305,15 @@ fn serve(paths: &Paths) -> Result<()> {
         if had_map != engine.models().terrain.is_some() {
             reply["models"] = serde_json::to_value(engine.models())?;
         }
-        send(&reply)?;
+        send(&reply, &mut out_buf)?;
     }
     Ok(())
 }
 
 pub fn run_worker(paths: &Paths) -> Result<()> {
     if let Err(error) = serve(paths) {
-        send(&json!({ "error": error.to_string() }))?;
+        let mut out_buf = Vec::new();
+        send(&json!({ "error": error.to_string() }), &mut out_buf)?;
     }
     Ok(())
 }

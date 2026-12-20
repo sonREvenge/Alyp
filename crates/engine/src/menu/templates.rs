@@ -51,10 +51,19 @@ pub struct Templates {
 }
 
 fn gray(frame: &Frame) -> Frame {
-    let mut pixels = frame.copy_pixels();
-    for p in pixels.as_chunks_mut::<3>().0 {
-        let lum = (3735 * p[0] as u32 + 19235 * p[1] as u32 + 9798 * p[2] as u32 + 16384) >> 15;
-        p.fill(lum as u8);
+    let mut pixels = vec![0u8; frame.w * frame.h * 3];
+    for (y, dst_row) in pixels.chunks_exact_mut(frame.w * 3).enumerate() {
+        for (dst, src) in dst_row
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(frame.row(y).as_chunks::<3>().0)
+        {
+            let lum =
+                ((3735 * src[0] as u32 + 19235 * src[1] as u32 + 9798 * src[2] as u32 + 16384)
+                    >> 15) as u8;
+            *dst = [lum, lum, lum];
+        }
     }
     Frame::bgr(frame.w, frame.h, pixels).unwrap()
 }

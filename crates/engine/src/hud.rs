@@ -87,19 +87,24 @@ pub fn possession(frame: &Frame) -> bool {
         let x = |v: f64| (frame.w as f64 * v).round_ties_even() as usize;
         let y = |v: f64| (frame.h as f64 * v).round_ties_even() as usize;
         let mut n = 0;
-        let mut total = 0;
-        for row in (y(top)..y(bottom)).step_by(stride) {
-            for pixel in frame.row(row)[3 * x(left)..3 * x(right)]
+        let x0 = 3 * x(left);
+        let x1 = 3 * x(right);
+        let cols = (x1 - x0) / 3;
+        let y0 = y(top);
+        let y1 = y(bottom);
+        let rows = (y1 - y0).div_ceil(stride);
+        let cols_sampled = cols.div_ceil(stride);
+        for row in (y0..y1).step_by(stride) {
+            for pixel in frame.row(row)[x0..x1]
                 .as_chunks::<3>()
                 .0
                 .iter()
                 .step_by(stride)
             {
-                total += 1;
                 n += blue.matches(pixel) as usize;
             }
         }
-        n as f64 / total.max(1) as f64
+        n as f64 / (rows * cols_sampled).max(1) as f64
     };
     let band = |top, bottom, min, combined| {
         let left = coverage(0.007, top, 0.045, bottom);
@@ -234,4 +239,19 @@ pub fn connection_panel(frame: &Frame) -> bool {
     }
     let top = stats(frame, [0.48, 0.26, 0.66, 0.34]);
     top.n != 0 && (0..3).any(|i| (middle.mean[i] - top.mean[i]).abs() >= 8.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn possession_includes_cyan_edges_with_a_brighter_green_channel() {
+        let frame = |color: [u8; 3]| Frame::bgr(640, 360, color.repeat(640 * 360)).unwrap();
+        assert!(possession(&frame([130, 160, 20])));
+        assert!(possession(&frame([144, 155, 60])));
+        assert!(possession(&frame([200, 100, 20])));
+        assert!(!possession(&frame([130, 144, 20])));
+        assert!(!possession(&frame([80, 200, 20])));
+    }
 }

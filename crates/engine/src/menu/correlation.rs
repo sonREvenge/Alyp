@@ -80,21 +80,21 @@ impl Pattern {
         let mut dot = 0i64;
         for (j, pixels) in self.data.chunks_exact(self.w * 3).enumerate() {
             let row = &frame.row(y + j)[x * 3..(x + self.w) * 3];
-            let mut sum = [0_u32; 3];
+            let (mut s0, mut s1, mut s2) = (0u32, 0u32, 0u32);
             let (mut sq, mut cross) = (0u32, 0u32);
             for (p, t) in row.as_chunks::<3>().0.iter().zip(pixels.as_chunks::<3>().0) {
-                for c in 0..3 {
-                    let v = p[c] as u32;
-                    sum[c] += v;
-                    sq += v * v;
-                    cross += v * t[c] as u32;
-                }
+                let (b, g, r) = (p[0] as u32, p[1] as u32, p[2] as u32);
+                s0 += b;
+                s1 += g;
+                s2 += r;
+                sq += b * b + g * g + r * r;
+                cross += b * t[0] as u32 + g * t[1] as u32 + r * t[2] as u32;
             }
             dot += cross as i64;
-            stats.add(Stats {
-                sum: sum.map(i64::from),
-                squares: sq as i64,
-            });
+            stats.squares += sq as i64;
+            stats.sum[0] += s0 as i64;
+            stats.sum[1] += s1 as i64;
+            stats.sum[2] += s2 as i64;
         }
         self.score(dot as f64, stats)
     }
@@ -223,65 +223,107 @@ impl Bound {
         if w < p.w || h < p.h {
             return;
         }
-        let mut reduced = vec![0i16; w * h * 3];
-        let mut columns = vec![Stats::default(); w];
-        for y in 0..h {
-            let row = &mut reduced[y * w * 3..(y + 1) * w * 3];
-            for j in 0..s {
-                for (dst, block) in row
-                    .as_chunks_mut::<3>()
-                    .0
-                    .iter_mut()
-                    .zip(source.row(y * s + j).chunks_exact(s * 3))
-                {
-                    for v in block.as_chunks::<3>().0 {
-                        for c in 0..3 {
-                            dst[c] += v[c] as i16;
+        thread_local! {
+            static SCRATCH: std::cell::RefCell<(Vec<i16>, Vec<Stats>)> =
+                const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+        }
+        SCRATCH.with(|cell| {
+            let mut guard = cell.borrow_mut();
+            let (reduced, columns) = &mut *guard;
+            let needed = w * h * 3;
+            if reduced.len() < needed {
+                reduced.resize(needed, 0);
+            }
+            columns.clear();
+            columns.resize(w, Stats::default());
+            let row_len = w * 3;
+            let p_area = (p.w * p.h) as f64;
+            for y in 0..h {
+                let row = &mut reduced[y * row_len..(y + 1) * row_len];
+                row.fill(0);
+                for j in 0..s {
+                    for (dst, block) in row
+                        .as_chunks_mut::<3>()
+                        .0
+                        .iter_mut()
+                        .zip(source.row(y * s + j).chunks_exact(s * 3))
+                    {
+                        let (mut b, mut g, mut r) = (dst[0], dst[1], dst[2]);
+                        for v in block.as_chunks::<3>().0 {
+                            b += v[0] as i16;
+                            g += v[1] as i16;
+                            r += v[2] as i16;
+                        }
+                        dst[0] = b;
+                        dst[1] = g;
+                        dst[2] = r;
+                    }
+                }
+                for (col, pixel) in columns.iter_mut().zip(row.as_chunks::<3>().0) {
+                    col.pixel(pixel);
+                }
+                if y + 1 < p.h {
+                    continue;
+                }
+                let top = y + 1 - p.h;
+                let mut stats = Stats::default();
+                for c in &columns[..p.w - 1] {
+                    stats.add(*c);
+                }
+                let reduced_top = &reduced[top * row_len..];
+                for x in 0..=w - p.w {
+                    stats.add(columns[x + p.w - 1]);
+                    if stats.variance(p_area) > 1e-6 {
+                        let mut dot = 0i64;
+                        for (line, patch) in p
+                            .data
+                            .chunks_exact(p.w * 3)
+                            .zip(reduced_top.chunks_exact(row_len))
+                        {
+                            dot += product(line, &patch[3 * x..3 * (x + p.w)]);
+                        }
+                        if p.score(dot as f64, stats) >= self.min && visit(x * s, top * s) {
+                            return;
                         }
                     }
+                    stats.sub(columns[x]);
+                }
+                for (col, pixel) in columns.iter_mut().zip(reduced_top.as_chunks::<3>().0) {
+                    let mut sample = Stats::default();
+                    sample.pixel(pixel);
+                    col.sub(sample);
                 }
             }
-            for (col, pixel) in columns.iter_mut().zip(row.as_chunks::<3>().0) {
-                col.pixel(pixel);
-            }
-            if y + 1 < p.h {
-                continue;
-            }
-            let top = y + 1 - p.h;
-            let mut stats = Stats::default();
-            for c in &columns[..p.w - 1] {
-                stats.add(*c);
-            }
-            for x in 0..=w - p.w {
-                stats.add(columns[x + p.w - 1]);
-                if stats.variance((p.w * p.h) as f64) > 1e-6 {
-                    let mut dot = 0i64;
-                    for (line, patch) in p
-                        .data
-                        .chunks_exact(p.w * 3)
-                        .zip(reduced[top * w * 3..].chunks_exact(w * 3))
-                    {
-                        dot += product(line, &patch[3 * x..3 * (x + p.w)]);
-                    }
-                    if p.score(dot as f64, stats) >= self.min && visit(x * s, top * s) {
-                        return;
-                    }
-                }
-                stats.sub(columns[x]);
-            }
-            for (col, pixel) in columns
-                .iter_mut()
-                .zip(reduced[top * w * 3..].as_chunks::<3>().0)
-            {
-                let mut sample = Stats::default();
-                sample.pixel(pixel);
-                col.sub(sample);
-            }
-        }
+        });
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn product_avx2(a: &[i16], b: &[i16]) -> i64 {
+    use std::arch::x86_64::*;
+    use wide::bytemuck::cast;
+    let (a, tail_a) = a.as_chunks::<16>();
+    let (b, tail_b) = b.as_chunks::<16>();
+    let mut acc = _mm256_setzero_si256();
+    for (x, y) in a.iter().zip(b) {
+        acc = _mm256_add_epi32(acc, _mm256_madd_epi16(cast(*x), cast(*y)));
+    }
+    let lanes: [i32; 8] = cast(acc);
+    let tail: i64 = tail_a
+        .iter()
+        .zip(tail_b)
+        .map(|(&x, &y)| i64::from(x) * i64::from(y))
+        .sum();
+    lanes.into_iter().map(i64::from).sum::<i64>() + tail
+}
+
+#[inline]
 fn product(a: &[i16], b: &[i16]) -> i64 {
+    #[cfg(target_arch = "x86_64")]
+    if a.len() >= 16 && std::is_x86_feature_detected!("avx2") {
+        return unsafe { product_avx2(a, b) };
+    }
     let mut sum = i32x4::ZERO;
     let (x, xt) = a.as_chunks::<8>();
     let (y, yt) = b.as_chunks::<8>();
@@ -400,6 +442,23 @@ impl Template {
 mod tests {
     use super::*;
     use anyhow::Result;
+
+    #[test]
+    fn correlation_counts_signed_tiles_and_partial_vectors() {
+        let a = (0..259).map(|i| (i % 255 - 127) as i16).collect::<Vec<_>>();
+        let b = (0..259)
+            .map(|i| ((i * 127) % 30856) as i16)
+            .collect::<Vec<_>>();
+        for n in 1..a.len() {
+            let (x, y) = (&a[1..=n], &b[..n]);
+            let expected: i64 = x
+                .iter()
+                .zip(y)
+                .map(|(&l, &r)| i64::from(l) * i64::from(r))
+                .sum();
+            assert_eq!(product(x, y), expected);
+        }
+    }
 
     #[test]
     fn projections_agree_with_full_correlation_near_the_threshold() -> Result<()> {

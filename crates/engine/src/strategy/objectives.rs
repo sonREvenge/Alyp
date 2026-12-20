@@ -100,7 +100,7 @@ impl Objective {
         routes: &mut Option<pickups::Routes>,
     ) -> Option<Self> {
         let contact = scene.contact();
-        let mut points = std::collections::BTreeMap::new();
+        let mut points: Vec<(Cell, &crate::vision::Detection)> = Vec::new();
         for obj in scene.objects {
             let collect = match obj.label {
                 "power_cube" => true,
@@ -110,15 +110,21 @@ impl Objective {
             if collect {
                 let cell = planner.grid.cell(obj.point);
                 if cell != origin {
-                    points.insert(cell, obj);
+                    match points.binary_search_by_key(&cell, |&(p, _)| p) {
+                        Ok(i) => points[i].1 = obj,
+                        Err(i) => points.insert(i, (cell, obj)),
+                    }
                 }
             }
         }
         if !points.is_empty() {
-            let goals = points.keys().copied().collect();
+            let goals = points.iter().map(|(c, _)| *c).collect();
             let (path, pickup_grid) =
                 pickups::Routes::find(routes, scene, tick, planner, origin, goals);
-            if let Some(obj) = path.last().and_then(|cell| points.get(cell)) {
+            if let Some((_, obj)) = path
+                .last()
+                .and_then(|cell| points.iter().find(|(c, _)| c == cell))
+            {
                 return Some(Self {
                     target: Some(if obj.label == "ball" {
                         Intent::Ball

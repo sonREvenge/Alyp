@@ -13,29 +13,40 @@ struct Span {
 }
 
 pub(super) fn components(pred: &[f32], w: usize) -> Vec<Vec<Point>> {
-    let mut previous: Vec<Span> = vec![];
-    let mut row: Vec<Span> = vec![];
+    let mut previous: Vec<Span> = Vec::with_capacity(64);
+    let mut row: Vec<Span> = Vec::with_capacity(64);
     let mut active = vec![0u8; w];
-    let mut bounds: Vec<Vec<Point>> = vec![];
+    let mut bounds: Vec<Vec<Point>> = Vec::with_capacity(64);
     for (y, values) in pred.chunks_exact(w).enumerate() {
         let above = if y == 0 {
             values
         } else {
             &pred[(y - 1) * w..y * w]
         };
+        let mut any_active = false;
         for ((on, &a), &b) in active.iter_mut().zip(values).zip(above) {
-            *on = (a > 0.3 || b > 0.3) as u8;
+            let flag = (a > 0.3 || b > 0.3) as u8;
+            *on = flag;
+            any_active |= flag != 0;
         }
         row.clear();
+        if !any_active {
+            std::mem::swap(&mut previous, &mut row);
+            continue;
+        }
         let mut next = 0;
         let mut x = 0;
         while x < w {
-            x += active[x..].iter().take_while(|v| **v == 0).count();
+            while x < w && active[x] == 0 {
+                x += 1;
+            }
             if x == w {
                 break;
             }
             let start = x;
-            x += active[x..].iter().take_while(|v| **v != 0).count();
+            while x < w && active[x] != 0 {
+                x += 1;
+            }
             let end = x.min(w - 1);
             if let Some(last) = row.last_mut()
                 && start <= last.end + 1

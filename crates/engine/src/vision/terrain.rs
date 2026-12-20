@@ -72,19 +72,27 @@ fn classify<const N: usize>(scores: &[f32; N], min: f32) -> u8 {
     }
     let clear_lead = (others * (MIN + 2. * MARGIN) / (1. - MIN - 2. * MARGIN)).ln();
     let close_lead = ((MIN - MARGIN) / (1. - MIN + MARGIN)).ln();
-    if peak - runner >= clear_lead {
+    let lead = peak - runner;
+    if lead >= clear_lead {
         return best as u8;
     }
-    if peak - runner <= close_lead {
+    if lead <= close_lead {
         return UNKNOWN;
     }
-    let mut sum = 0.;
+    let mut sum = 0.0_f32;
+    let mut skipped = 0u32;
     for &v in scores {
-        if v >= peak - 10. {
-            sum += (v - peak).exp();
+        let d = v - peak;
+        if d >= -10. {
+            sum += d.exp();
+        } else {
+            skipped += 1;
         }
     }
-    if 1. / (sum + others * (-10_f32).exp()) > min + MARGIN {
+    if skipped == 0 {
+        return if 1. / sum >= min { best as u8 } else { UNKNOWN };
+    }
+    if 1. / (sum + skipped as f32 * (-10_f32).exp()) > min + MARGIN {
         return best as u8;
     }
     if 1. / sum < min - MARGIN {
@@ -209,6 +217,22 @@ fn project_mask<const N: usize>(logits: &[f32], output: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gas_at_the_threshold_matches_the_full_softmax() {
+        for min in [MIN, MIN + MARGIN] {
+            let peak = ((CLASSES - 1) as f32 * min / (1. - min)).ln();
+            for bits in peak.to_bits() - 8..=peak.to_bits() + 8 {
+                let mut scores = [0.; CLASSES];
+                let value = f32::from_bits(bits);
+                scores[GAS as usize] = value;
+                let sum: f32 = scores.iter().map(|s| (s - value).exp()).sum();
+                let expected = if 1. / sum >= min { GAS } else { UNKNOWN };
+                assert_eq!(classify(&scores, min), expected, "{value} at {min}");
+            }
+        }
+    }
+
     #[test]
     fn only_v16_has_a_gas_channel() -> Result<()> {
         let mut logits = vec![0.; W * H * LEGACY_CLASSES];

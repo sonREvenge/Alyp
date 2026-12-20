@@ -54,7 +54,7 @@ fn stale_input_resets_contacts_and_only_delivered_actions_consume_cooldown() -> 
             touch.actions.iter().any(|a| a.get("tap").is_some()),
             delivered
         );
-        assert_eq!(control.cooldowns.contains_key("gadget"), delivered);
+        assert_eq!(control.cooldowns.until("gadget").is_some(), delivered);
         let retry = control.apply(&mut touch, &action(), &t, || true)?;
         assert_eq!(retry, if delivered { "Moving" } else { "gadget" });
     }
@@ -172,7 +172,7 @@ fn a_pass_never_charges_and_boxes_do_not_spend_abilities() -> Result<()> {
             touch.actions[1],
             json!({"tap":settings.controls["attack"],"aim":d.aim})
         );
-        assert!(control.cooldowns.is_empty());
+        assert_eq!(control.cooldowns, Cooldowns::default());
     }
     Ok(())
 }
@@ -548,7 +548,7 @@ fn aimed_gadgets_use_distance_and_skip_obstructed_casts() -> Result<()> {
         let mut control = Combat::new(&settings.controls);
         let mut touch = SimulatedTouch::default();
         assert_eq!(control.apply(&mut touch, &d, &t, || true)?, "attack");
-        assert!(!control.cooldowns.contains_key("gadget"));
+        assert!(control.cooldowns.until("gadget").is_none());
         t.terrain = Some(&mask);
         t.now += 0.5;
         t.captured_at = t.now;

@@ -14,7 +14,7 @@ const ANGLES: [Point; 8] = [
 ];
 
 #[derive(Clone, Copy, PartialEq)]
-struct Node(f32, usize);
+struct Node(f32, u32);
 
 impl Eq for Node {}
 impl PartialOrd for Node {
@@ -34,8 +34,11 @@ impl Ord for Node {
 #[derive(Default)]
 struct Search {
     score: Vec<f32>,
-    parent: Vec<usize>,
-    targets: Vec<bool>,
+    seen: Vec<u32>,
+    generation: u32,
+    parent: Vec<u32>,
+    targets: Vec<u32>,
+    target_gen: u32,
     open: BinaryHeap<Node>,
 }
 
@@ -72,9 +75,14 @@ impl Search {
         let mut max = [0, 0];
         let many = goals.len() > 1;
         if many {
-            self.targets.resize(size, false);
-            self.targets.fill(false);
+            self.target_gen = self.target_gen.wrapping_add(1);
+            if self.target_gen == 0 || self.targets.len() != size {
+                self.targets.resize(size, 0);
+                self.targets.fill(0);
+                self.target_gen = 1;
+            }
         }
+        let tgen = self.target_gen;
         let mut single = usize::MAX;
         for &p in goals {
             let i = grid.index(p);
@@ -86,7 +94,7 @@ impl Search {
             }
             single = i;
             if many {
-                self.targets[i] = true;
+                self.targets[i] = tgen;
             }
             for k in 0..2 {
                 min[k] = min[k].min(p[k]);
@@ -105,15 +113,24 @@ impl Search {
             grid.fastest * (dx.max(dy) as f32 + 0.41421356 * dx.min(dy) as f32)
         };
         let origin = grid.index(start);
-        self.score.resize(size, f32::INFINITY);
-        self.score.fill(f32::INFINITY);
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 || self.seen.len() != size || self.score.len() != size {
+            self.score.resize(size, f32::INFINITY);
+            self.seen.resize(size, 0);
+            self.seen.fill(0);
+            self.parent.resize(size, u32::MAX);
+            self.generation = 1;
+        }
+        let stamp = self.generation;
+        self.seen[origin] = stamp;
         self.score[origin] = 0.;
-        self.parent.resize(size, usize::MAX);
         self.open.clear();
-        self.open.push(Node(distance(start[0], start[1]), origin));
+        self.open
+            .push(Node(distance(start[0], start[1]), origin as u32));
         let mut closest = origin;
         let mut remaining = usize::MAX;
-        while let Some(Node(estimate, i)) = self.open.pop() {
+        while let Some(Node(estimate, raw_i)) = self.open.pop() {
+            let i = raw_i as usize;
             let (x, y) = (i % w, i / w);
             let current = self.score[i];
             if estimate > current + distance(x, y) {
@@ -126,7 +143,7 @@ impl Search {
                         break;
                     }
                 }
-            } else if i == single || many && self.targets[i] {
+            } else if i == single || many && self.targets[i] == tgen {
                 closest = i;
                 break;
             }
@@ -139,9 +156,9 @@ impl Search {
                     closest = i;
                 }
             }
-            let mut visit = |nx: usize, ny: usize| {
+            let mut visit = |nx: usize, ny: usize, checked: bool| {
                 let j = ny * w + nx;
-                if !allowed(j) {
+                if !checked && !allowed(j) {
                     return;
                 }
                 let scale = if nx != x && ny != y {
@@ -150,10 +167,11 @@ impl Search {
                     1.
                 };
                 let cost = current + scale * grid.costs[j];
-                if cost < self.score[j] {
+                if self.seen[j] != stamp || cost < self.score[j] {
+                    self.seen[j] = stamp;
                     self.score[j] = cost;
-                    self.parent[j] = i;
-                    self.open.push(Node(cost + distance(nx, ny), j));
+                    self.parent[j] = i as u32;
+                    self.open.push(Node(cost + distance(nx, ny), j as u32));
                 }
             };
             let west = x > 0 && allowed(i - 1);
@@ -163,26 +181,26 @@ impl Search {
                     continue;
                 }
                 if west {
-                    visit(x - 1, ny);
+                    visit(x - 1, ny, ny == y);
                 }
                 if ny != y {
-                    visit(x, ny);
+                    visit(x, ny, true);
                 }
                 if east {
-                    visit(x + 1, ny);
+                    visit(x + 1, ny, ny == y);
                 }
             }
         }
         if !partial && closest == origin {
             return vec![];
         }
-        let mut path = vec![];
+        let mut path = Vec::with_capacity(16);
         loop {
             path.push([closest % w, closest / w]);
             if closest == origin {
                 break;
             }
-            closest = self.parent[closest];
+            closest = self.parent[closest] as usize;
         }
         path.reverse();
         path

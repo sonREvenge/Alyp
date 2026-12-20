@@ -14,15 +14,32 @@ pub(super) fn marked(scene: &Scene, [x, y]: Point) -> bool {
     let col = (x * mask.w as f64) as usize;
     let row = (y * mask.h as f64) as usize;
     let d = (mask.h / 100).max(1);
-    let mut hits = 0;
+    let cols = [col.saturating_sub(d), col, col.saturating_add(d)];
+    let mut hits = 0u8;
+    let mut remaining = 9u8;
     for j in [row.saturating_sub(d), row, row.saturating_add(d)] {
-        for i in [col.saturating_sub(d), col, col.saturating_add(d)] {
-            if i < mask.w && j < mask.h && mask.at(i, j) == 12 {
+        if j >= mask.h {
+            remaining -= 3;
+            if hits + remaining < 5 {
+                return false;
+            }
+            continue;
+        }
+        let line = mask.row(j);
+        for i in cols {
+            if i < mask.w && line[i] == 12 {
                 hits += 1;
+                if hits >= 5 {
+                    return true;
+                }
+            }
+            remaining -= 1;
+            if hits + remaining < 5 {
+                return false;
             }
         }
     }
-    hits >= 5
+    false
 }
 
 fn underfoot(scene: &Scene, hit: bool) -> bool {

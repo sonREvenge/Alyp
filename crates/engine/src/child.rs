@@ -59,6 +59,7 @@ pub(crate) fn companion(name: &str) -> Result<Command> {
 pub(crate) struct Lines {
     pub child: Child,
     output: Receiver<Result<Value>>,
+    send_buf: Vec<u8>,
 }
 
 impl Lines {
@@ -108,16 +109,21 @@ impl Lines {
                 }
             }
         });
-        Ok(Self { child, output })
+        Ok(Self {
+            child,
+            output,
+            send_buf: Vec::with_capacity(256),
+        })
     }
     pub fn send(&mut self, body: impl Serialize) -> Result<()> {
-        let mut data = serde_json::to_vec(&body)?;
-        data.push(b'\n');
+        self.send_buf.clear();
+        serde_json::to_writer(&mut self.send_buf, &body)?;
+        self.send_buf.push(b'\n');
         self.child
             .stdin
             .as_mut()
             .context("Worker input was closed")?
-            .write_all(&data)?;
+            .write_all(&self.send_buf)?;
         Ok(())
     }
     pub fn close(&mut self, timeout: Duration) {

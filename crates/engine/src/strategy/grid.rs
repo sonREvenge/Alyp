@@ -272,19 +272,26 @@ impl Reduction {
         if mask.w.is_multiple_of(w) && mask.h.is_multiple_of(HEIGHT) {
             let (cols, rows) = (mask.w / w, mask.h / HEIGHT);
             let scale = 1. / (cols * rows) as f32;
-            for (i, tile) in self.tiles.iter_mut().enumerate() {
-                let start = (i / w) * rows * mask.w + (i % w) * cols;
-                let mut sum = Tile::default();
-                for y in 0..rows {
-                    let x = start + y * mask.w;
-                    for &id in &mask.data[x..x + cols] {
-                        sum.add(TABLE[id as usize], 1.);
+            for gy in 0..HEIGHT {
+                let base_y = gy * rows * mask.w;
+                let tile_row = &mut self.tiles[gy * w..(gy + 1) * w];
+                for (gx, tile) in tile_row.iter_mut().enumerate() {
+                    let start = base_y + gx * cols;
+                    let mut wall_sum = 0.0f32;
+                    let mut cost_sum = 0.0f32;
+                    for y in 0..rows {
+                        let x = start + y * mask.w;
+                        for &id in &mask.data[x..x + cols] {
+                            let entry = TABLE[id as usize];
+                            wall_sum += entry.wall;
+                            cost_sum += entry.cost;
+                        }
                     }
+                    *tile = Tile {
+                        wall: wall_sum * scale,
+                        cost: cost_sum * scale,
+                    };
                 }
-                *tile = Tile {
-                    wall: sum.wall * scale,
-                    cost: sum.cost * scale,
-                };
             }
         } else {
             let mut cached = usize::MAX;
@@ -306,23 +313,26 @@ impl Reduction {
             }
         }
         let wall = |i: usize| self.tiles[i].wall > 0.25;
-        for (i, cost) in self.costs.iter_mut().enumerate() {
-            let x = i % w;
-            let blocked = wall(i)
-                || i >= w && wall(i - w)
-                || i + w < self.tiles.len() && wall(i + w)
-                || x > 0 && wall(i - 1)
-                || x + 1 < w && wall(i + 1);
-            *cost = if blocked {
-                0.
-            } else {
-                let value = self.tiles[i].cost;
-                if value < 0.98 {
-                    value.max(0.8)
+        for gy in 0..HEIGHT {
+            let row_start = gy * w;
+            for gx in 0..w {
+                let i = row_start + gx;
+                let blocked = wall(i)
+                    || gy > 0 && wall(i - w)
+                    || gy + 1 < HEIGHT && wall(i + w)
+                    || gx > 0 && wall(i - 1)
+                    || gx + 1 < w && wall(i + 1);
+                self.costs[i] = if blocked {
+                    0.
                 } else {
-                    value.max(1.)
-                }
-            };
+                    let value = self.tiles[i].cost;
+                    if value < 0.98 {
+                        value.max(0.8)
+                    } else {
+                        value.max(1.)
+                    }
+                };
+            }
         }
     }
 }

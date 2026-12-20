@@ -12,6 +12,8 @@ impl Decoder {
             let codec = Codec::new(decoder)?;
             if !parameters.is_null() {
                 check(av::avcodec_parameters_to_context(codec.0, parameters))?;
+            } else {
+                (*codec.0).flags |= av::AV_CODEC_FLAG_LOW_DELAY as i32;
             }
             check(av::avcodec_open2(codec.0, decoder, null_mut()))?;
             Ok(Self { codec })

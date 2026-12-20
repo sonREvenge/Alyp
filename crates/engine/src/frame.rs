@@ -249,15 +249,28 @@ impl Frame {
     }
 
     pub fn jpeg(&self, quality: u8) -> Result<Arc<[u8]>> {
-        let view = turbojpeg::Image {
-            pixels: &self.pixels[self.offset..],
-            width: self.w,
-            height: self.h,
-            pitch: self.stride,
-            format: turbojpeg::PixelFormat::BGR,
-        };
-        let encoded = turbojpeg::compress(view, quality.into(), turbojpeg::Subsamp::Sub2x2)?;
-        Ok(Arc::from(&encoded[..]))
+        thread_local! {
+            static COMPRESSOR: std::cell::RefCell<Option<turbojpeg::Compressor>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        COMPRESSOR.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            let compressor = match slot.as_mut() {
+                Some(c) => c,
+                None => slot.insert(turbojpeg::Compressor::new()?),
+            };
+            compressor.set_quality(quality.into())?;
+            compressor.set_subsamp(turbojpeg::Subsamp::Sub2x2)?;
+            let view = turbojpeg::Image {
+                pixels: &self.pixels[self.offset..],
+                width: self.w,
+                height: self.h,
+                pitch: self.stride,
+                format: turbojpeg::PixelFormat::BGR,
+            };
+            let encoded = compressor.compress_to_owned(view)?;
+            Ok(Arc::from(&encoded[..]))
+        })
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -282,7 +295,7 @@ impl Frame {
             return self.clone();
         }
         let mut pixels = vec![0; w * h * 3];
-        Resize::default().apply(self, &mut pixels, w, Rect { x: 0, y: 0, w, h });
+        Resize::default().resize_into(self, &mut pixels, w, h);
         Self::bgr(w, h, pixels).expect("Invalid resize dimensions")
     }
 
@@ -296,6 +309,18 @@ impl Frame {
             h,
         )
     }
+
+    pub(crate) fn area_sample_into(&self, w: usize, h: usize, output: &mut Vec<u8>) {
+        area_into(
+            &self.pixels[self.offset..],
+            self.stride,
+            self.w,
+            self.h,
+            w,
+            h,
+            output,
+        );
+    }
 }
 
 pub(crate) fn area(
@@ -307,6 +332,21 @@ pub(crate) fn area(
     h: usize,
 ) -> Vec<u8> {
     let mut output = Vec::with_capacity(w * h * 3);
+    area_into(src, stride, width, height, w, h, &mut output);
+    output
+}
+
+pub(crate) fn area_into(
+    src: &[u8],
+    stride: usize,
+    width: usize,
+    height: usize,
+    w: usize,
+    h: usize,
+    output: &mut Vec<u8>,
+) {
+    output.clear();
+    output.reserve(w * h * 3);
     if width.is_multiple_of(w)
         && height.is_multiple_of(h)
         && height / h <= u16::MAX as usize / u8::MAX as usize
@@ -314,29 +354,44 @@ pub(crate) fn area(
         let bh = height / h;
         let bw = width / w;
         let area = (bh * bw) as f64;
-        let mut totals = vec![0_u16; width * 3];
-        for i in 0..h {
-            totals.fill(0);
-            for y in i * bh..(i + 1) * bh {
-                let row = &src[y * stride..y * stride + width * 3];
-                for (sum, byte) in totals.iter_mut().zip(row) {
-                    *sum += *byte as u16;
-                }
-            }
-            for block in totals.chunks_exact(bw * 3) {
-                let mut sum = [0u32; 3];
-                for &[b, g, r] in block.as_chunks::<3>().0 {
-                    sum[0] += b as u32;
-                    sum[1] += g as u32;
-                    sum[2] += r as u32;
-                }
-                output.extend(sum.map(|value| (value as f64 / area).round_ties_even() as u8));
-            }
+        thread_local! {
+            static TOTALS: std::cell::RefCell<Vec<u16>> = const { std::cell::RefCell::new(Vec::new()) };
         }
-        return output;
+        TOTALS.with(|cell| {
+            let mut totals = cell.borrow_mut();
+            let row_bytes = width * 3;
+            totals.resize(row_bytes, 0);
+            for i in 0..h {
+                totals[..row_bytes].fill(0);
+                for y in i * bh..(i + 1) * bh {
+                    let row = &src[y * stride..y * stride + row_bytes];
+                    for (sum, &byte) in totals[..row_bytes].iter_mut().zip(row) {
+                        *sum += byte as u16;
+                    }
+                }
+                for block in totals[..row_bytes].chunks_exact(bw * 3) {
+                    let (mut s0, mut s1, mut s2) = (0u32, 0u32, 0u32);
+                    for &[b, g, r] in block.as_chunks::<3>().0 {
+                        s0 += b as u32;
+                        s1 += g as u32;
+                        s2 += r as u32;
+                    }
+                    output.extend([s0, s1, s2].map(|v| (v as f64 / area).round_ties_even() as u8));
+                }
+            }
+        });
+        return;
     }
-    let columns = (0..w)
-        .map(|i| {
+    type AreaScratch = (Vec<(usize, usize, u32, u32)>, Vec<u32>);
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<AreaScratch> =
+            const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+    }
+    SCRATCH.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let (columns, vertical) = &mut *guard;
+        columns.clear();
+        columns.extend((0..w).map(|i| {
             let left = i * width;
             let right = left + width;
             let end = right.div_ceil(w);
@@ -346,52 +401,65 @@ pub(crate) fn area(
                 (left % w) as u32,
                 (end * w - right) as u32,
             )
-        })
-        .collect::<Vec<_>>();
-    let size = (width * height) as f64;
-    let mut vertical = vec![0_u32; width * 3];
-    for i in 0..h {
-        let top = i * height;
-        let bottom = top + height;
-        let first = top / h;
-        let end = bottom.div_ceil(h);
-        let row = |y: usize| &src[y * stride..y * stride + width * 3];
-        vertical.fill(0);
-        for y in first..end {
-            for (sum, &byte) in vertical.iter_mut().zip(row(y)) {
-                *sum += byte as u32;
+        }));
+        let size = (width * height) as f64;
+        let row_bytes = width * 3;
+        vertical.resize(row_bytes, 0);
+        for i in 0..h {
+            let top = i * height;
+            let bottom = top + height;
+            let first = top / h;
+            let end = bottom.div_ceil(h);
+            let row = |y: usize| &src[y * stride..y * stride + row_bytes];
+            vertical[..row_bytes].fill(0);
+            for y in first..end {
+                for (sum, &byte) in vertical[..row_bytes].iter_mut().zip(row(y)) {
+                    *sum += byte as u32;
+                }
+            }
+            let before = (top - first * h) as u32;
+            let after = (end * h - bottom) as u32;
+            let denominator = if before == 0 && after == 0 {
+                size / h as f64
+            } else {
+                for ((sum, &a), &b) in vertical[..row_bytes]
+                    .iter_mut()
+                    .zip(row(first))
+                    .zip(row(end - 1))
+                {
+                    *sum = *sum * h as u32 - before * a as u32 - after * b as u32;
+                }
+                size
+            };
+            for &(start, end, before, after) in columns.iter() {
+                let pixels = &vertical[start..end];
+                let (mut s0, mut s1, mut s2) = (0u64, 0u64, 0u64);
+                for &[b, g, r] in pixels.as_chunks::<3>().0 {
+                    s0 += b as u64;
+                    s1 += g as u64;
+                    s2 += r as u64;
+                }
+                let last = pixels.len() - 3;
+                let sums = [s0, s1, s2];
+                for c in 0..3 {
+                    let trim =
+                        before as u64 * pixels[c] as u64 + after as u64 * pixels[last + c] as u64;
+                    let weighted = sums[c] * w as u64 - trim;
+                    output.push((weighted as f64 / denominator).round_ties_even() as u8);
+                }
             }
         }
-        let before = (top - first * h) as u32;
-        let after = (end * h - bottom) as u32;
-        let denominator = if before == 0 && after == 0 {
-            size / h as f64
-        } else {
-            for ((sum, &a), &b) in vertical.iter_mut().zip(row(first)).zip(row(end - 1)) {
-                *sum = *sum * h as u32 - before * a as u32 - after * b as u32;
-            }
-            size
-        };
-        for &(start, end, before, after) in &columns {
-            let pixels = &vertical[start..end];
-            let mut sum = [0_u64; 3];
-            for &[b, g, r] in pixels.as_chunks::<3>().0 {
-                sum[0] += b as u64;
-                sum[1] += g as u64;
-                sum[2] += r as u64;
-            }
-            for c in 0..3 {
-                let trim = before as u64 * pixels[c] as u64
-                    + after as u64 * pixels[pixels.len() - 3 + c] as u64;
-                let weighted = sum[c] * w as u64 - trim;
-                output.push((weighted as f64 / denominator).round_ties_even() as u8);
-            }
-        }
-    }
-    output
+    });
 }
 
-fn same_pixels(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same_pixels(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if a.len() >= 128 && std::is_x86_feature_detected!("avx2") {
+        return unsafe { same_pixels_avx2(a, b) };
+    }
     let (a, end_a) = a.as_chunks::<128>();
     let (b, end_b) = b.as_chunks::<128>();
     for (x, y) in a.iter().zip(b) {
@@ -400,6 +468,27 @@ fn same_pixels(a: &[u8], b: &[u8]) -> bool {
             diff |= u128::from_ne_bytes(*u) ^ u128::from_ne_bytes(*v);
         }
         if diff != 0 {
+            return false;
+        }
+    }
+    end_a == end_b
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn same_pixels_avx2(a: &[u8], b: &[u8]) -> bool {
+    use std::arch::x86_64::*;
+    let (chunks_a, end_a) = a.as_chunks::<128>();
+    let (chunks_b, end_b) = b.as_chunks::<128>();
+    for (x, y) in chunks_a.iter().zip(chunks_b) {
+        let x: [__m256i; 4] = wide::bytemuck::cast(*x);
+        let y: [__m256i; 4] = wide::bytemuck::cast(*y);
+        let diff = |i: usize| _mm256_xor_si256(x[i], y[i]);
+        let any = _mm256_or_si256(
+            _mm256_or_si256(diff(0), diff(1)),
+            _mm256_or_si256(diff(2), diff(3)),
+        );
+        if _mm256_testz_si256(any, any) == 0 {
             return false;
         }
     }
@@ -415,6 +504,17 @@ pub use resize::Resize;
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn exact_half_samples_round_to_even() -> Result<()> {
+        let mut pixels = [1, 2, 3].repeat(14 * 7);
+        pixels.extend([2, 3, 4].repeat(14 * 7));
+        let frame = Frame::bgr(14, 14, pixels)?;
+        assert_eq!(frame.area_sample(1, 1), [2, 2, 4]);
+        assert_eq!(frame.area_sample(3, 1), [2, 2, 4].repeat(3));
+        Ok(())
+    }
+
     #[test]
     fn weighted_samples_cover_each_edge_and_respect_crops() -> Result<()> {
         let frame = Frame::bgr(
@@ -441,6 +541,19 @@ mod tests {
         });
         assert_eq!(pixel.area_sample(4, 3), [255, 0, 4].repeat(12));
         Ok(())
+    }
+
+    #[test]
+    fn frame_equality_checks_partial_blocks_and_length() {
+        let bytes = (0..515).map(|p| p as u8).collect::<Vec<_>>();
+        let mut copy = bytes.clone();
+        assert!(!same_pixels(&bytes, &copy[128..]));
+        assert!(same_pixels(&bytes[1..], &copy[1..]));
+        for i in 1..bytes.len() {
+            copy[i] ^= 1;
+            assert!(!same_pixels(&bytes[1..], &copy[1..]), "byte {i}");
+            copy[i] ^= 1;
+        }
     }
 
     #[test]

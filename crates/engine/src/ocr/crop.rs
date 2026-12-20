@@ -84,14 +84,20 @@ pub(super) fn crop(frame: &Frame, q: Quad) -> Result<Frame> {
     ];
     let a = cv_imgproc::get_perspective_transform(corners, q.map(|[x, y]| (x, y)))?.0;
     let mut data = vec![0; w * h * 3];
+    let (a0, a1, a2) = (a[0], a[1], a[2]);
+    let (a3, a4, a5) = (a[3], a[4], a[5]);
+    let (a6, a7, a8) = (a[6], a[7], a[8]);
     for j in 0..h {
         let y = j as f64;
+        let row_u = y * a1;
+        let row_v = y * a4;
+        let row_d = y * a7;
         for i in 0..w {
             let x = i as f64;
-            let denom = x * a[6] + y * a[7] + a[8];
+            let denom = x * a6 + row_d + a8;
             let scale = if denom == 0. { 0. } else { 32. / denom };
-            let u = ((x * a[0] + y * a[1] + a[2]) * scale).round_ties_even() as i32;
-            let v = ((x * a[3] + y * a[4] + a[5]) * scale).round_ties_even() as i32;
+            let u = ((x * a0 + row_u + a2) * scale).round_ties_even() as i32;
+            let v = ((x * a3 + row_v + a5) * scale).round_ties_even() as i32;
             let offset = if rotate {
                 (w - 1 - i) * h + j
             } else {

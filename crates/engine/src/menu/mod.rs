@@ -424,20 +424,31 @@ impl<R: Recognition> Menu<R> {
             Hsv(0, 118, 0, 66, 0, 46),
         ];
         let mut counts = [0usize; 3];
+        let total = (x1 - x0) * (y1 - y0);
+        let threshold = total * 75 / 275;
+        let row_pixels = x1 - x0;
+        let mut remaining = total;
         for y in y0..y1 {
             for p in frame.row(y)[3 * x0..3 * x1].as_chunks::<3>().0 {
-                if p[1] > 90 {
+                let max = p[0].max(p[1]).max(p[2]);
+                if max > 90 {
                     continue;
                 }
-                for (n, c) in counts.iter_mut().zip(colors) {
-                    *n += c.matches(p) as usize;
+                counts[1] += colors[1].matches(p) as usize;
+                if max <= 46 {
+                    counts[0] += colors[0].matches(p) as usize;
+                    counts[2] += colors[2].matches(p) as usize;
                 }
             }
+            remaining -= row_pixels;
+            if counts
+                .iter()
+                .all(|&n| n > threshold || n + remaining <= threshold)
+            {
+                break;
+            }
         }
-        let matches = counts
-            .iter()
-            .filter(|&&n| n * 275 > (x1 - x0) * (y1 - y0) * 75)
-            .count();
+        let matches = counts.iter().filter(|&&n| n > threshold).count();
         if matches > 0 {
             self.idle_checks = self.idle_checks.saturating_add(1);
         } else {

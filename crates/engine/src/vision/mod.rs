@@ -8,7 +8,7 @@ mod pose;
 mod terrain;
 
 use crate::{
-    frame::{Frame, Resize, WeakFrame, area},
+    frame::{Frame, Resize, WeakFrame, area_into},
     paths::Paths,
     runtime::{Provider, Runtime},
     settings::Settings,
@@ -30,24 +30,31 @@ struct Prepared {
 }
 
 impl Prepared {
-    fn prepare(&mut self, frame: &Frame, (w, h): (usize, usize)) -> bool {
+    fn prepare(
+        &mut self,
+        frame: &Frame,
+        (w, h): (usize, usize),
+        worker: Option<&rayon::ThreadPool>,
+    ) -> bool {
         let same_size = self.size == (w, h);
         self.size = (w, h);
-        self.current.view = self.resize.letterbox(frame, &mut self.current.bytes, w, h);
+        self.current.view = self
+            .resize
+            .letterbox_in(frame, &mut self.current.bytes, w, h, worker);
         let same = same_size
             && self.current.view == self.previous.view
-            && self.current.bytes == self.previous.bytes;
+            && crate::frame::same_pixels(&self.current.bytes, &self.previous.bytes);
         mem::swap(&mut self.previous, &mut self.current);
         same
     }
-    fn sample(&self, frame: &Frame) -> Vec<u8> {
+    fn sample_into(&self, frame: &Frame, out: &mut Vec<u8>) {
         let view = self.previous.view;
         if view.w < frame.w {
             let stride = self.size.0 * 3;
             let source = &self.previous.bytes[view.y * stride + view.x * 3..];
-            area(source, stride, view.w, view.h, 32, 18)
+            area_into(source, stride, view.w, view.h, 32, 18, out);
         } else {
-            frame.area_sample(32, 18)
+            frame.area_sample_into(32, 18, out);
         }
     }
 }
@@ -59,11 +66,45 @@ struct Sample {
 }
 
 fn similar(sample: &[u8], previous: &[u8], mean: u32, peak: u8) -> bool {
-    if sample.len() != previous.len() || sample.is_empty() {
+    if sample.len() != previous.len() || sample.is_empty() || peak == 0 {
         return false;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if sample.len() >= 32 && std::is_x86_feature_detected!("avx2") {
+        return unsafe { similar_avx2(sample, previous, mean, peak) };
     }
     let mut total = 0;
     for (a, b) in sample.iter().zip(previous) {
+        let diff = a.abs_diff(*b);
+        if diff >= peak {
+            return false;
+        }
+        total += diff as u32;
+    }
+    total < sample.len() as u32 * mean
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn similar_avx2(sample: &[u8], previous: &[u8], mean: u32, peak: u8) -> bool {
+    use std::arch::x86_64::*;
+    use wide::bytemuck::cast;
+    let limit = _mm256_set1_epi8((peak - 1) as i8);
+    let mut sad = _mm256_setzero_si256();
+    let (sa, tail_a) = sample.as_chunks::<32>();
+    let (sb, tail_b) = previous.as_chunks::<32>();
+    for (a, b) in sa.iter().zip(sb) {
+        let (va, vb) = (cast(*a), cast(*b));
+        let diff = _mm256_or_si256(_mm256_subs_epu8(va, vb), _mm256_subs_epu8(vb, va));
+        let over = _mm256_subs_epu8(diff, limit);
+        if _mm256_testz_si256(over, over) == 0 {
+            return false;
+        }
+        sad = _mm256_add_epi64(sad, _mm256_sad_epu8(va, vb));
+    }
+    let lanes: [u64; 4] = cast(sad);
+    let mut total = lanes.into_iter().sum::<u64>() as u32;
+    for (a, b) in tail_a.iter().zip(tail_b) {
         let diff = a.abs_diff(*b);
         if diff >= peak {
             return false;
@@ -86,6 +127,7 @@ pub struct Vision {
     full_pose: bool,
     terrain: Option<Terrain>,
     sample: Option<Sample>,
+    sample_scratch: Vec<u8>,
     last: Option<(WeakFrame, bool)>,
     pub terrain_reused: bool,
 }
@@ -167,6 +209,7 @@ impl Vision {
             full_pose: false,
             terrain: None,
             sample: None,
+            sample_scratch: Vec::new(),
             last: None,
             terrain_reused: false,
         })
@@ -282,6 +325,7 @@ impl Vision {
         }
         if unload {
             self.pose = Prepared::default();
+            self.sample_scratch = Vec::new();
         }
         self.objectives = None;
         self.field = Prepared::default();
@@ -297,8 +341,19 @@ impl Vision {
         battle_only: bool,
         time: Option<f64>,
     ) -> Result<(Vec<Detection>, Option<Terrain>)> {
+        self.analyze_in(frame, threshold, battle_only, time, None)
+    }
+
+    pub(crate) fn analyze_in(
+        &mut self,
+        frame: &Frame,
+        threshold: f64,
+        battle_only: bool,
+        time: Option<f64>,
+        worker: Option<&rayon::ThreadPool>,
+    ) -> Result<(Vec<Detection>, Option<Terrain>)> {
         loop {
-            match self.infer(frame, threshold as f32, battle_only, time) {
+            match self.infer(frame, threshold as f32, battle_only, time, worker) {
                 Ok(value) => return Ok(value),
                 Err(e) => self.fallback(e)?,
             }
@@ -310,12 +365,12 @@ impl Vision {
             self.backend()?.prepare()?;
         }
         let [entity_size, objective_size, _] = self.backend()?.sizes();
-        let same_entity = self.pose.prepare(frame, entity_size);
+        let same_entity = self.pose.prepare(frame, entity_size, None);
         let (objective, same_objective) = if objective_size == entity_size {
             (&self.pose.previous, true)
         } else {
             let prepared = self.objectives.get_or_insert_default();
-            let same = prepared.prepare(frame, objective_size);
+            let same = prepared.prepare(frame, objective_size, None);
             (&prepared.previous, same)
         };
         let same = same_entity && same_objective && self.threshold == Some(threshold);
@@ -361,22 +416,28 @@ impl Vision {
             self.sample = None;
             return false;
         };
-        let pixels = self.pose.sample(frame);
+        self.pose.sample_into(frame, &mut self.sample_scratch);
         let dimensions = (frame.w, frame.h);
         if self.terrain.is_some()
             && self.sample.as_ref().is_some_and(|last| {
                 last.dimensions == dimensions
                     && (0.0..age).contains(&(time - last.time))
-                    && similar(&pixels, &last.pixels, mean, peak)
+                    && similar(&self.sample_scratch, &last.pixels, mean, peak)
             })
         {
             return true;
         }
-        self.sample = Some(Sample {
-            time,
-            dimensions,
-            pixels,
-        });
+        if let Some(last) = &mut self.sample {
+            last.time = time;
+            last.dimensions = dimensions;
+            mem::swap(&mut last.pixels, &mut self.sample_scratch);
+        } else {
+            self.sample = Some(Sample {
+                time,
+                dimensions,
+                pixels: mem::take(&mut self.sample_scratch),
+            });
+        }
         false
     }
 
@@ -386,6 +447,7 @@ impl Vision {
         threshold: f32,
         battle_only: bool,
         stamp: Option<f64>,
+        worker: Option<&rayon::ThreadPool>,
     ) -> Result<(Vec<Detection>, Option<Terrain>)> {
         if self.threshold == Some(threshold)
             && let Some((source, mode)) = &self.last
@@ -415,7 +477,7 @@ impl Vision {
         self.terrain_reused = self.reuse_terrain(frame, stamp.filter(|_| battle_only));
         let backend = self.inference.as_mut().unwrap();
         if !self.terrain_reused
-            && (!self.field.prepare(frame, backend.sizes()[2]) || self.terrain.is_none())
+            && (!self.field.prepare(frame, backend.sizes()[2], worker) || self.terrain.is_none())
         {
             self.terrain = Some(backend.terrain(&self.field.previous)?);
         }
@@ -433,6 +495,25 @@ mod tests {
     use serde_json::Value;
     use std::io::{Cursor, Read};
     use zip::ZipArchive;
+
+    #[test]
+    fn terrain_reuse_respects_peak_and_mean_at_vector_boundaries() {
+        for len in [31, 32, 33, 64, 65, 32 * 18 * 3] {
+            let previous = vec![100; len];
+            let mut sample = vec![103; len];
+            assert!(!similar(&sample, &previous, 3, 48));
+            sample[len - 1] = 102;
+            assert!(similar(&sample, &previous, 3, 48));
+            sample.fill(100);
+            for i in [0, len / 2, len - 1] {
+                sample[i] = 52;
+                assert!(!similar(&sample, &previous, 3, 48));
+                sample[i] = 147;
+                assert!(similar(&sample, &previous, 3, 48));
+                sample[i] = 100;
+            }
+        }
+    }
 
     #[test]
     #[ignore = "requires cargo xtask prepare"]

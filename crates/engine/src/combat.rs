@@ -6,7 +6,28 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+
+#[derive(Debug, Default, PartialEq)]
+struct Cooldowns {
+    support: Option<f64>,
+    abilities: [Option<f64>; CHARGED.len()],
+}
+
+impl Cooldowns {
+    fn slot(ability: &str) -> Option<usize> {
+        CHARGED.iter().position(|&(name, _)| name == ability)
+    }
+
+    fn until(&self, ability: &str) -> Option<f64> {
+        self.abilities[Self::slot(ability)?]
+    }
+
+    fn start(&mut self, ability: &str, until: f64) {
+        if let Some(slot) = Self::slot(ability) {
+            self.abilities[slot] = Some(until);
+        }
+    }
+}
 
 pub trait Touch {
     fn backend(&self) -> &'static str;
@@ -71,7 +92,7 @@ impl Touch for SimulatedTouch {
 pub struct Combat {
     points: Controls,
     supers: supers::Supers,
-    cooldowns: BTreeMap<&'static str, f64>,
+    cooldowns: Cooldowns,
     last_action: f64,
     last_attack: f64,
     held: Option<(f64, f64)>,
@@ -120,7 +141,7 @@ impl Combat {
         Self {
             points: points.clone(),
             supers: Default::default(),
-            cooldowns: BTreeMap::new(),
+            cooldowns: Cooldowns::default(),
             last_action: f64::NEG_INFINITY,
             last_attack: f64::NEG_INFINITY,
             held: None,
@@ -134,7 +155,7 @@ impl Combat {
 
     pub fn reset(&mut self, touch: &mut dyn Touch) -> Result<()> {
         self.supers.reset();
-        self.cooldowns.remove("support");
+        self.cooldowns.support = None;
         self.held = None;
         self.direction = None;
         touch.reset()
@@ -210,7 +231,7 @@ impl Combat {
         {
             if status == "super" {
                 self.last_action = now;
-                self.cooldowns.insert("super", now + self.supers.delay(2.));
+                self.cooldowns.start("super", now + self.supers.delay(2.));
             }
             return if fresh() {
                 Ok(status)
@@ -232,12 +253,7 @@ impl Combat {
                 elapsed > 0.28
             }
         });
-        if supporting
-            && self
-                .cooldowns
-                .get("support")
-                .is_some_and(|until| *until > now)
-        {
+        if supporting && self.cooldowns.support.is_some_and(|until| until > now) {
             ability = None;
         }
         let mut special = None;
@@ -246,7 +262,7 @@ impl Combat {
             if elapsed <= 0.28
                 || decision.holding_ball
                 || !entry.abilities.iter().any(|a| a == key)
-                || self.cooldowns.get(key).is_some_and(|&until| now < until)
+                || self.cooldowns.until(key).is_some_and(|until| now < until)
             {
                 continue;
             }
@@ -323,7 +339,7 @@ impl Combat {
         } else if matches!(ability, "attack" | "pass" | "shoot") {
             touch.tap(attack, decision.aim)?;
             if supporting {
-                self.cooldowns.insert("support", now + 0.48);
+                self.cooldowns.support = Some(now + 0.48);
             }
         } else {
             touch.tap(self.points[ability], None)?;
@@ -331,7 +347,7 @@ impl Combat {
         if ability == "attack" {
             self.last_attack = now;
         } else if !matches!(ability, "pass" | "shoot") {
-            self.cooldowns.insert(
+            self.cooldowns.start(
                 ability,
                 now + if ability == "super" {
                     self.supers.delay(2.)
@@ -418,7 +434,7 @@ impl Combat {
                     {
                         continue;
                     }
-                    if self.cooldowns.get(key).is_some_and(|&until| now < until) {
+                    if self.cooldowns.until(key).is_some_and(|until| now < until) {
                         continue;
                     }
                     if key == "super" {
@@ -433,7 +449,7 @@ impl Combat {
                             continue;
                         }
                         self.supers.reset();
-                        self.cooldowns.insert(key, now + self.supers.delay(0.8));
+                        self.cooldowns.start(key, now + self.supers.delay(0.8));
                         result = key;
                         break;
                     }
@@ -453,7 +469,7 @@ impl Combat {
                             }
                             touch.swipe(self.points[key], end, 72)?;
                         }
-                        self.cooldowns.insert(key, now + 0.8);
+                        self.cooldowns.start(key, now + 0.8);
                         result = key;
                         break;
                     }
@@ -474,7 +490,7 @@ impl Combat {
                     if key == "attack" {
                         self.last_attack = now;
                     } else {
-                        self.cooldowns.insert(key, now + 0.8);
+                        self.cooldowns.start(key, now + 0.8);
                     }
                     result = key;
                 }

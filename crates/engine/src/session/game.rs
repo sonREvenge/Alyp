@@ -227,10 +227,16 @@ impl Game {
         let (objects, terrain, vision_ms) = if stale {
             Default::default()
         } else {
-            menu.inspect(&frame, stamp, connection, self.scan_pool.as_ref(), || {
+            let pool = self.scan_pool.as_ref();
+            menu.inspect(&frame, stamp, connection, pool, || {
                 let start = Instant::now();
-                let (objects, terrain) =
-                    vision.analyze(&frame, settings.confidence, true, Some(stamp))?;
+                let (objects, terrain) = vision.analyze_in(
+                    &frame,
+                    settings.confidence,
+                    true,
+                    Some(stamp),
+                    pool.filter(|_| settings.threads > 1),
+                )?;
                 Ok((objects, terrain, Some(elapsed(start))))
             })?
             .unwrap_or_default()

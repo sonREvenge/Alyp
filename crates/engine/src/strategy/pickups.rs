@@ -1,4 +1,4 @@
-use super::{Cell, Grid, Path, Planner, Point, Route, Scene, Tick, relative};
+use super::{Cell, Grid, Path, Planner, Point, Route, Scene, Tick};
 use std::sync::Arc;
 
 fn enabled(tick: &Tick) -> bool {
@@ -10,24 +10,36 @@ fn exposure(grid: &mut Grid, scene: &Scene, enemy: Point, radius: f64) {
     let [cx, cy] = grid.cell(enemy);
     let span = (radius * grid.h as f64).ceil() as usize + 1;
     let limit = radius * radius;
-    for y in cy.saturating_sub(span)..=(cy + span).min(grid.h - 1) {
-        for x in cx.saturating_sub(span)..=(cx + span).min(grid.w - 1) {
-            let cell = [x, y];
-            let index = grid.index(cell);
-            if grid.costs[index] <= 0. {
+    let quarter_limit = limit * 0.25;
+    let y0 = cy.saturating_sub(span);
+    let y1 = (cy + span).min(grid.h - 1);
+    let x0 = cx.saturating_sub(span);
+    let x1 = (cx + span).min(grid.w - 1);
+    for y in y0..=y1 {
+        let py = (y as f64 + 0.5) / grid.h as f64;
+        let dy = py - enemy[1];
+        let dy2 = dy * dy;
+        if dy2 >= limit {
+            continue;
+        }
+        let row = y * grid.w;
+        for x in x0..=x1 {
+            let index = row + x;
+            let cost = grid.costs[index];
+            if cost <= 0. {
                 continue;
             }
-            let p = grid.center(cell);
-            let [dx, dy] = relative(p, enemy, scene.ratio);
-            let d2 = dx * dx + dy * dy;
-            if d2 >= limit || !scene.mask.clear(enemy, p, false) {
+            let px = (x as f64 + 0.5) / grid.w as f64;
+            let dx = (px - enemy[0]) * scene.ratio;
+            let d2 = dx * dx + dy2;
+            if d2 >= limit || !scene.mask.clear(enemy, [px, py], false) {
                 continue;
             }
-            if d2 < limit * 0.25 {
+            if d2 < quarter_limit {
                 grid.costs[index] = 0.;
             } else {
                 let risk = (3. * (1. - d2 / limit)) as f32;
-                grid.costs[index] = grid.costs[index].max(1.) + risk;
+                grid.costs[index] = cost.max(1.) + risk;
             }
         }
     }
@@ -51,6 +63,9 @@ fn exposed(scene: &Scene, grid: &Grid, path: &[Cell], radius: f64) -> bool {
         bottom = bottom.max(y);
     }
     let margin = radius + 1.5 / grid.h as f64;
+    let margin2 = margin * margin;
+    let near = radius + 0.075;
+    let near2 = near * near;
     scene.objects.iter().any(|o| {
         if o.label != "enemy" {
             return false;
@@ -58,7 +73,11 @@ fn exposed(scene: &Scene, grid: &Grid, path: &[Cell], radius: f64) -> bool {
         let [x, y] = o.point;
         let dx = (x - x.clamp(left, right)) * scene.ratio;
         let dy = y - y.clamp(top, bottom);
-        dx * dx + dy * dy < margin * margin || scene.distance(o.point) < radius + 0.075
+        if dx * dx + dy * dy < margin2 {
+            return true;
+        }
+        let [ox, oy] = scene.offset(o.point);
+        ox * ox + oy * oy < near2
     })
 }
 

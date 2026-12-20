@@ -42,6 +42,17 @@ pub struct Resize {
 
 impl Resize {
     pub fn letterbox(&mut self, frame: &Frame, buf: &mut Vec<u8>, w: usize, h: usize) -> Rect {
+        self.letterbox_in(frame, buf, w, h, None)
+    }
+
+    pub(crate) fn letterbox_in(
+        &mut self,
+        frame: &Frame,
+        buf: &mut Vec<u8>,
+        w: usize,
+        h: usize,
+        worker: Option<&rayon::ThreadPool>,
+    ) -> Rect {
         let rect = Rect::fit(frame.w, frame.h, w, h);
         let size = w * h * 3;
         buf.resize(size, 114);
@@ -55,11 +66,22 @@ impl Resize {
             buf[..rect.y * w * 3].fill(114);
             buf[(rect.y + rect.h) * w * 3..].fill(114);
         }
-        self.apply(frame, buf, w, rect);
+        self.apply(frame, buf, w, rect, worker);
         rect
     }
 
-    pub(super) fn apply(&mut self, frame: &Frame, out: &mut [u8], stride: usize, rect: Rect) {
+    pub fn resize_into(&mut self, frame: &Frame, out: &mut [u8], w: usize, h: usize) {
+        self.apply(frame, out, w, Rect { x: 0, y: 0, w, h }, None);
+    }
+
+    fn apply(
+        &mut self,
+        frame: &Frame,
+        out: &mut [u8],
+        stride: usize,
+        rect: Rect,
+        worker: Option<&rayon::ThreadPool>,
+    ) {
         let same = frame.w == rect.w && frame.h == rect.h;
         let half = frame.w == rect.w * 2 && frame.h == rect.h * 2;
         let third = frame.w == rect.w * 3 && frame.h == rect.h * 3;
@@ -79,68 +101,98 @@ impl Resize {
             }
             self.dims = dims;
         }
-        for (dy, y) in self.y.iter().enumerate() {
-            let start = ((dy + rect.y) * stride + rect.x) * 3;
-            let block = &mut out[start..start + 3 * rect.w];
-            if same {
-                block.copy_from_slice(frame.row(dy));
-                continue;
-            }
-            if third {
-                let row = frame.row(y.left);
-                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-                let offset = neon::third(block, row);
-                #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
-                let offset = 0;
-                for (dst, src) in block[offset * 3..]
-                    .as_chunks_mut::<3>()
-                    .0
-                    .iter_mut()
-                    .zip(row[offset * 9..].as_chunks::<9>().0)
-                {
-                    dst.copy_from_slice(&src[3..6]);
+        let row_bytes = stride * 3;
+        let pixels = &mut out[rect.y * row_bytes..(rect.y + rect.h) * row_bytes];
+        let draw = |first: usize, rows: &mut [u8]| {
+            for (i, row) in rows.chunks_exact_mut(row_bytes).enumerate() {
+                let dy = first + i;
+                let y = &self.y[dy];
+                let block = &mut row[rect.x * 3..(rect.x + rect.w) * 3];
+                if same {
+                    block.copy_from_slice(frame.row(dy));
+                    continue;
                 }
-                continue;
-            }
-            let top = frame.row(y.left);
-            let bottom = frame.row(y.right);
-            #[cfg(target_arch = "x86_64")]
-            let offset = if fast {
-                if half {
-                    unsafe { avx2::half(block, top, bottom) }
-                } else {
-                    unsafe { avx2::interpolate(block, top, bottom, &self.groups, y) }
-                }
-            } else {
-                0
-            };
-            #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            let offset = if half {
-                neon::half(block, top, bottom)
-            } else {
-                0
-            };
-            #[cfg(not(any(
-                target_arch = "x86_64",
-                all(target_arch = "aarch64", target_feature = "neon")
-            )))]
-            let offset = 0;
-            if half {
-                let pixels = block[offset * 3..].as_chunks_mut::<3>().0;
-                let top = top[offset * 6..].as_chunks::<6>().0;
-                let bottom = bottom[offset * 6..].as_chunks::<6>().0;
-                for ((dst, a), b) in pixels.iter_mut().zip(top).zip(bottom) {
-                    for channel in 0..3 {
-                        let sum = a[channel] as u16
-                            + a[channel + 3] as u16
-                            + b[channel] as u16
-                            + b[channel + 3] as u16;
-                        dst[channel] = ((sum + 2) >> 2) as u8;
+                if third {
+                    let row = frame.row(y.left);
+                    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                    let offset = neon::third(block, row);
+                    #[cfg(target_arch = "x86_64")]
+                    let offset = if fast {
+                        unsafe { avx2::third(block, row) }
+                    } else {
+                        0
+                    };
+                    #[cfg(not(any(
+                        target_arch = "x86_64",
+                        all(target_arch = "aarch64", target_feature = "neon")
+                    )))]
+                    let offset = 0;
+                    for (dst, src) in block[offset * 3..]
+                        .as_chunks_mut::<3>()
+                        .0
+                        .iter_mut()
+                        .zip(row[offset * 9..].as_chunks::<9>().0)
+                    {
+                        dst.copy_from_slice(&src[3..6]);
                     }
+                    continue;
                 }
-            } else {
-                scalar(&mut block[offset * 3..], top, bottom, &self.x[offset..], y);
+                let top = frame.row(y.left);
+                let bottom = frame.row(y.right);
+                #[cfg(target_arch = "x86_64")]
+                let offset = if fast {
+                    if half {
+                        unsafe { avx2::half(block, top, bottom) }
+                    } else {
+                        unsafe { avx2::interpolate(block, top, bottom, &self.groups, y) }
+                    }
+                } else {
+                    0
+                };
+                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                let offset = if half {
+                    neon::half(block, top, bottom)
+                } else {
+                    0
+                };
+                #[cfg(not(any(
+                    target_arch = "x86_64",
+                    all(target_arch = "aarch64", target_feature = "neon")
+                )))]
+                let offset = 0;
+                if half {
+                    let pixels = block[offset * 3..].as_chunks_mut::<3>().0;
+                    let top = top[offset * 6..].as_chunks::<6>().0;
+                    let bottom = bottom[offset * 6..].as_chunks::<6>().0;
+                    for ((dst, a), b) in pixels.iter_mut().zip(top).zip(bottom) {
+                        for channel in 0..3 {
+                            let sum = a[channel] as u16
+                                + a[channel + 3] as u16
+                                + b[channel] as u16
+                                + b[channel + 3] as u16;
+                            dst[channel] = ((sum + 2) >> 2) as u8;
+                        }
+                    }
+                } else {
+                    scalar(&mut block[offset * 3..], top, bottom, &self.x[offset..], y);
+                }
             }
+        };
+        if let Some(worker) = worker
+            && !same
+            && !half
+            && !third
+            && rect.h >= 2
+            && rect.w * rect.h >= 512 * 512
+        {
+            let mid = rect.h / 2;
+            let (top, bottom) = pixels.split_at_mut(mid * row_bytes);
+            worker.in_place_scope(|scope| {
+                scope.spawn(|_| draw(0, top));
+                draw(mid, bottom);
+            });
+        } else {
+            draw(0, pixels);
         }
     }
 }
@@ -207,17 +259,28 @@ mod neon {
 mod avx2 {
     use super::Coefficient;
     use std::arch::x86_64::*;
+    use wide::bytemuck::cast;
+
+    #[target_feature(enable = "avx2")]
+    pub(super) fn third(output: &mut [u8], input: &[u8]) -> usize {
+        let chunks = output.as_chunks_mut::<12>().0;
+        let left = _mm_setr_epi8(3, 4, 5, 12, 13, 14, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1);
+        let right = _mm_setr_epi8(-1, -1, -1, -1, -1, -1, 3, 4, 5, 12, 13, 14, -1, -1, -1, -1);
+        for (dst, src) in chunks.iter_mut().zip(input.as_chunks::<36>().0) {
+            let lo = _mm_shuffle_epi8(cast(*src.first_chunk::<16>().unwrap()), left);
+            let hi = _mm_shuffle_epi8(cast(*src[18..].first_chunk::<16>().unwrap()), right);
+            store(dst, _mm_or_si128(lo, hi));
+        }
+        chunks.len() * 4
+    }
 
     #[inline]
     #[target_feature(enable = "avx2")]
     fn sum_pairs(src: &[u8; 24]) -> __m256i {
-        let bytes = unsafe {
-            let start = src.as_ptr();
-            _mm256_set_m128i(
-                _mm_loadu_si128(start.add(8).cast()),
-                _mm_loadu_si128(start.cast()),
-            )
-        };
+        let bytes = _mm256_set_m128i(
+            cast(*src.last_chunk::<16>().unwrap()),
+            cast(*src.first_chunk::<16>().unwrap()),
+        );
         let pairs = _mm256_setr_epi8(
             0, 3, 1, 4, 2, 5, 6, 9, 7, 10, 8, 11, -1, -1, -1, -1, 4, 7, 5, 8, 6, 9, 10, 13, 11, 14,
             12, 15, -1, -1, -1, -1,
@@ -248,62 +311,18 @@ mod avx2 {
             _mm256_castsi256_si128(mean),
             _mm256_extracti128_si256::<1>(mean),
         );
-        let rgb = _mm_shuffle_epi8(pairs, compact);
+        store(dst, _mm_shuffle_epi8(pairs, compact));
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    fn store(dst: &mut [u8; 12], rgb: __m128i) {
         dst[..8].copy_from_slice(&_mm_cvtsi128_si64(rgb).to_le_bytes());
         dst[8..].copy_from_slice(&_mm_extract_epi32::<2>(rgb).to_le_bytes());
     }
 
-    #[derive(Clone, Copy)]
-    enum Span {
-        Contiguous(usize),
-        Split(usize, usize),
-    }
-
-    impl Span {
-        fn for_pair(a: usize, b: usize, bytes: usize, mask: &mut [i8]) -> Self {
-            let start = a.min(bytes.saturating_sub(16));
-            let (span, x, y) = if bytes >= 16 && b - start <= 10 {
-                (
-                    Self::Contiguous(start),
-                    (a - start) as i8,
-                    (b - start) as i8,
-                )
-            } else {
-                (Self::Split(a, b), 0, 8)
-            };
-            mask[..12].copy_from_slice(&[
-                x,
-                x + 3,
-                x + 1,
-                x + 4,
-                x + 2,
-                x + 5,
-                y,
-                y + 3,
-                y + 1,
-                y + 4,
-                y + 2,
-                y + 5,
-            ]);
-            span
-        }
-
-        #[inline]
-        #[target_feature(enable = "avx2")]
-        fn read(self, row: &[u8]) -> __m128i {
-            let pair = |i| i64::from_ne_bytes(row[i..i + 8].try_into().unwrap());
-            match self {
-                Self::Contiguous(start) => unsafe {
-                    _mm_loadu_si128(row[start..start + 16].as_ptr().cast())
-                },
-                Self::Split(a, b) => _mm_set_epi64x(pair(b), pair(a)),
-            }
-        }
-    }
-
     pub(super) struct Group {
-        spans: [Span; 2],
-        mask: [i8; 32],
+        offsets: [usize; 4],
         low: [i32; 8],
         high: [i32; 8],
     }
@@ -316,14 +335,8 @@ mod avx2 {
             .take_while(|g| g[3].left + 8 <= bytes)
             .map(|g| {
                 let [a, b, c, d] = g.each_ref().map(|x| x.a | (x.b << 16));
-                let mut mask = [0_i8; 32];
-                let spans = [
-                    Span::for_pair(g[0].left, g[1].left, bytes, &mut mask[..16]),
-                    Span::for_pair(g[2].left, g[3].left, bytes, &mut mask[16..]),
-                ];
                 Group {
-                    spans,
-                    mask,
+                    offsets: g.each_ref().map(|c| c.left),
                     low: [a, a, a, b, c, c, c, d],
                     high: [b, b, b, b, d, d, d, d],
                 }
@@ -334,11 +347,13 @@ mod avx2 {
     #[inline]
     #[target_feature(enable = "avx2")]
     fn horizontal(row: &[u8], group: &Group) -> __m256i {
-        let [left, right] = group.spans;
-        let bytes = _mm256_set_m128i(right.read(row), left.read(row));
-        let low = unsafe { _mm256_loadu_si256(group.low.as_ptr().cast()) };
-        let high = unsafe { _mm256_loadu_si256(group.high.as_ptr().cast()) };
-        let mask = unsafe { _mm256_loadu_si256(group.mask.as_ptr().cast()) };
+        let [a, b, c, d] = group
+            .offsets
+            .map(|i| i64::from_ne_bytes(*row[i..].first_chunk::<8>().unwrap()));
+        let bytes = _mm256_set_epi64x(d, c, b, a);
+        let low = cast(group.low);
+        let high = cast(group.high);
+        let mask = cast([[0i8, 3, 1, 4, 2, 5, 8, 11, 9, 12, 10, 13, -1, -1, -1, -1]; 2]);
         let pairs = _mm256_shuffle_epi8(bytes, mask);
         let x = _mm256_madd_epi16(_mm256_unpacklo_epi8(pairs, _mm256_setzero_si256()), low);
         let y = _mm256_madd_epi16(_mm256_unpackhi_epi8(pairs, _mm256_setzero_si256()), high);
@@ -370,6 +385,28 @@ mod avx2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn split_rows_match_serial_resize_with_odd_padding_and_reused_buffers() {
+        let worker = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        let mut serial = Resize::default();
+        let mut split = Resize::default();
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        for (w, h) in [(1920, 1080), (913, 789), (1603, 913), (1280, 720)] {
+            let pixels = (0..w * h * 3).map(|p| (p * 71 + p / 29) as u8).collect();
+            let frame = Frame::bgr(w, h, pixels).unwrap();
+            let rect = serial.letterbox(&frame, &mut a, 832, 481);
+            assert_eq!(
+                rect,
+                split.letterbox_in(&frame, &mut b, 832, 481, Some(&worker))
+            );
+            assert!(a == b, "{w}x{h}");
+        }
+    }
+
     #[test]
     fn interpolation_matches_scalar_on_crops_and_thin_edges() {
         for (w, h) in [

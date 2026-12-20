@@ -4,7 +4,7 @@ use super::{
     words::{Word, normalize},
 };
 use crate::{
-    frame::Frame,
+    frame::{Frame, Resize},
     runtime::{Provider, Runtime},
     settings::Region,
 };
@@ -22,6 +22,7 @@ pub(super) struct Engine {
     characters: Vec<String>,
     recent: VecDeque<(Signature, Readout)>,
     buffer: Vec<f32>,
+    input: ImageInput,
 }
 
 fn scaled(n: usize, ratio: f64) -> usize {
@@ -50,42 +51,72 @@ fn prepare(image: &Frame) -> (Frame, usize) {
     (frame.padded(0, padding), padding)
 }
 
-fn tensor(image: &Frame, data: &mut [f32], stride: usize, detect: bool) {
-    let area = image.h * stride;
-    let (b, g) = data.split_at_mut(area);
-    let (g, r) = g.split_at_mut(area);
-    const DET: [f32; 256] = {
-        let mut a = [0.; 256];
-        let mut i = 0;
-        while i < 256 {
-            a[i] = (i as f32 * (1. / 255.) - 0.5) * 2.;
-            i += 1;
+const DET: [f32; 256] = {
+    let mut a = [0.; 256];
+    let mut i = 0;
+    while i < 256 {
+        a[i] = (i as f32 * (1. / 255.) - 0.5) * 2.;
+        i += 1;
+    }
+    a
+};
+
+const REC: [f32; 256] = {
+    let mut a = [0.; 256];
+    let mut i = 0;
+    while i < 256 {
+        a[i] = (i as f32 / 255. - 0.5) * 2.;
+        i += 1;
+    }
+    a
+};
+
+#[derive(Default)]
+struct ImageInput {
+    resize: Resize,
+    pixels: Vec<u8>,
+}
+
+impl ImageInput {
+    fn write(
+        &mut self,
+        image: &Frame,
+        [w, h]: [usize; 2],
+        data: &mut [f32],
+        stride: usize,
+        table: &[f32; 256],
+    ) {
+        let resized = (image.w, image.h) != (w, h);
+        if resized {
+            self.pixels.resize(w * h * 3, 0);
+            self.resize.resize_into(image, &mut self.pixels, w, h);
         }
-        a
-    };
-    const REC: [f32; 256] = {
-        let mut a = [0.; 256];
-        let mut i = 0;
-        while i < 256 {
-            a[i] = (i as f32 / 255. - 0.5) * 2.;
-            i += 1;
-        }
-        a
-    };
-    let table = if detect { &DET } else { &REC };
-    for y in 0..image.h {
-        let begin = y * stride;
-        let end = begin + image.w;
-        let pixels = image.row(y).as_chunks::<3>().0;
-        for (((b, g), r), p) in b[begin..end]
-            .iter_mut()
-            .zip(&mut g[begin..end])
-            .zip(&mut r[begin..end])
-            .zip(pixels)
-        {
-            *b = table[p[0] as usize];
-            *g = table[p[1] as usize];
-            *r = table[p[2] as usize];
+        let area = h * stride;
+        let (b, gr) = data.split_at_mut(area);
+        let (g, r) = gr.split_at_mut(area);
+        for y in 0..h {
+            let row = if resized {
+                &self.pixels[y * w * 3..(y + 1) * w * 3]
+            } else {
+                image.row(y)
+            };
+            let begin = y * stride;
+            let end = begin + w;
+            for (((b, g), r), p) in b[begin..end]
+                .iter_mut()
+                .zip(&mut g[begin..end])
+                .zip(&mut r[begin..end])
+                .zip(row.as_chunks::<3>().0)
+            {
+                *b = table[p[0] as usize];
+                *g = table[p[1] as usize];
+                *r = table[p[2] as usize];
+            }
+            if w < stride {
+                for plane in [&mut *b, &mut *g, &mut *r] {
+                    plane[end..begin + stride].fill(0.);
+                }
+            }
         }
     }
 }
@@ -148,6 +179,7 @@ impl Engine {
             characters,
             recent: VecDeque::new(),
             buffer: Vec::new(),
+            input: ImageInput::default(),
         })
     }
 
@@ -156,9 +188,8 @@ impl Engine {
         let w = scaled(frame.w, scale);
         let h = scaled(frame.h, scale);
         ensure!(w * h <= 5_000_000, "OCR frame is too large");
-        let input = frame.resize(w, h);
         self.buffer.resize(3 * w * h, 0.);
-        tensor(&input, &mut self.buffer, w, true);
+        self.input.write(frame, [w, h], &mut self.buffer, w, &DET);
         let view = TensorRef::from_array_view(([1usize, 3, h, w], self.buffer.as_slice()))?;
         let output = self.detector.run(ort::inputs![view])?;
         let (_, pred) = output[0].try_extract_tensor::<f32>()?;
@@ -192,10 +223,7 @@ impl Engine {
         for (&(i, _), slot) in needed.iter().zip(self.buffer.chunks_exact_mut(stride)) {
             let im = &images[i];
             let w = ((im.ratio() * 48.).ceil() as usize).clamp(1, width);
-            if w < width {
-                slot.fill(0.);
-            }
-            tensor(&im.resize(w, 48), slot, width, false);
+            self.input.write(im, [w, 48], slot, width, &REC);
         }
         let input =
             TensorRef::from_array_view(([needed.len(), 3, 48, width], &self.buffer[..size]))?;
@@ -284,6 +312,7 @@ impl Engine {
 
     pub fn suspend(&mut self) {
         self.buffer = Vec::new();
+        self.input = ImageInput::default();
     }
 }
 
@@ -293,12 +322,33 @@ mod tests {
     use crate::test_support;
 
     #[test]
+    fn reused_input_clears_padding_across_crop_sizes() -> Result<()> {
+        let frame = Frame::rows(57, 17, 176, (0..2992).map(|p| p as u8).collect())?;
+        let mut input = ImageInput::default();
+        let mut values = vec![f32::NAN; 3 * 64 * 48];
+        for w in [64, 21, 33, 1] {
+            input.write(&frame, [w, 48], &mut values, 64, &REC);
+            let reference = frame.resize(w, 48);
+            for (c, plane) in values.as_chunks::<{ 64 * 48 }>().0.iter().enumerate() {
+                for (y, row) in plane.as_chunks::<64>().0.iter().enumerate() {
+                    for (x, &value) in row[..w].iter().enumerate() {
+                        assert_eq!(value, REC[reference.row(y)[3 * x + c] as usize]);
+                    }
+                    assert!(row[w..].iter().all(|&value| value == 0.));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn padded_tensors_preserve_every_pixel_intensity_and_channel() -> Result<()> {
         let frame = Frame::rows(256, 2, 771, (0..1542).map(|i| i as u8).collect())?;
         let stride = 258;
         for detect in [true, false] {
-            let mut input = vec![0.; 3 * frame.h * stride];
-            tensor(&frame, &mut input, stride, detect);
+            let mut input = vec![f32::NAN; 3 * frame.h * stride];
+            let table = if detect { &DET } else { &REC };
+            ImageInput::default().write(&frame, [frame.w, frame.h], &mut input, stride, table);
             for (c, plane) in input.chunks_exact(frame.h * stride).enumerate() {
                 for (y, row) in plane.chunks_exact(stride).enumerate() {
                     for (x, &value) in row.iter().take(frame.w).enumerate() {
