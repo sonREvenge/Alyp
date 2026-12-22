@@ -5,14 +5,17 @@ use crate::{
     frame::Frame,
     settings::{catalog_name, valid_package},
 };
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::sync::{
     Arc, LazyLock,
     atomic::{AtomicBool, Ordering},
 };
-use std::{process::Command, time::Duration};
+use std::{
+    process::Command,
+    time::{Duration, Instant},
+};
 use unicode_normalization::UnicodeNormalization;
 
 type Observer = Arc<dyn Fn(&str, Value) + Send + Sync>;
@@ -99,6 +102,39 @@ fn search_text(name: &str) -> Result<String> {
     })
 }
 
+fn raw_frame(bytes: &[u8]) -> Result<Frame> {
+    // Android screencap writes width, height, pixel format and optionally a color space.
+    let mut fields = bytes
+        .chunks_exact(4)
+        .map(|v| u32::from_le_bytes(v.try_into().unwrap()));
+    let w = fields.next().context("Missing frame width")? as usize;
+    let h = fields.next().context("Missing frame height")? as usize;
+    let format = fields.next().context("Missing pixel format")?;
+    ensure!(
+        (1..=32768).contains(&w) && (1..=32768).contains(&h),
+        "Invalid frame size"
+    );
+    let stride = match format {
+        1 | 2 | 5 => 4, // RGBA, RGBX, BGRA
+        3 => 3,         // RGB
+        _ => bail!("Unsupported Android pixel format {format}"),
+    };
+    let header = bytes
+        .len()
+        .checked_sub(w * h * stride)
+        .context("Truncated Android frame")?;
+    ensure!(matches!(header, 12 | 16), "Invalid Android frame length");
+    let mut pixels = Vec::with_capacity(w * h * 3);
+    for p in bytes[header..].chunks_exact(stride) {
+        if format == 5 {
+            pixels.extend_from_slice(&p[..3]);
+        } else {
+            pixels.extend_from_slice(&[p[2], p[1], p[0]]);
+        }
+    }
+    Frame::bgr(w, h, pixels)
+}
+
 impl Device {
     pub fn select(adb: Adb, serial: Option<&str>, cancel: Cancel) -> Result<Self> {
         let available = adb.devices(serial.is_some(), &cancel)?;
@@ -134,8 +170,20 @@ impl Device {
     }
 
     pub fn screenshot(&self, timeout: u64) -> Result<Frame> {
+        let deadline = Instant::now() + Duration::from_secs(timeout);
         let bytes = self.run(&["exec-out", "screencap", "-p"], timeout)?;
-        Frame::decode(&bytes).map_err(|_| anyhow::anyhow!("Could not read the Android frame"))
+        if let Ok(frame) = Frame::decode(&bytes) {
+            return Ok(frame);
+        }
+        drop(bytes);
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        ensure!(!remaining.is_zero(), "Could not read the Android frame");
+        let raw = execute(
+            self.command().args(["exec-out", "screencap"]),
+            remaining,
+            &self.cancel,
+        )?;
+        raw_frame(&raw).context("Could not read the Android frame")
     }
     pub fn transport(&self) -> Result<String> {
         Ok(self
@@ -257,6 +305,31 @@ impl Device {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raw_screenshots_accept_both_header_sizes_and_reject_incomplete_pixels() -> Result<()> {
+        for (format, pixel) in [
+            (1u32, &[1, 2, 3, 255][..]),
+            (2, &[1, 2, 3, 0]),
+            (3, &[1, 2, 3]),
+            (5, &[3, 2, 1, 255]),
+        ] {
+            for header in [12, 16] {
+                let mut data = [2, 1, format]
+                    .into_iter()
+                    .flat_map(u32::to_le_bytes)
+                    .collect::<Vec<_>>();
+                data.resize(header, 0);
+                data.extend_from_slice(&pixel.repeat(2));
+                assert_eq!(raw_frame(&data)?.rgb(), [1, 2, 3, 1, 2, 3]);
+                data.pop();
+                assert!(raw_frame(&data).is_err());
+            }
+        }
+        assert!(raw_frame(&[]).is_err());
+        assert!(raw_frame(&[255; 16]).is_err());
+        Ok(())
+    }
+
     #[test]
     fn only_the_requested_foreground_package_and_editor_are_active() {
         let id = "com.example.game";
