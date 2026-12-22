@@ -1,6 +1,6 @@
 use super::{
-    Action, BACK, Gesture, Input, Intro, MENU_INTERVAL, Menu, NEVER, PROCEED, Phase, Recognition,
-    Reward, Screen, Selection, TROPHY_READ_TIMEOUT, TrophySample, lobby, title_at,
+    Action, BACK, Gesture, Input, Intro, MENU_INTERVAL, Menu, NEVER, PROCEED, Recognition, Reward,
+    Screen, Selection, TROPHY_READ_TIMEOUT, TrophySample, lobby, title_at,
 };
 use crate::{
     frame::Frame,
@@ -435,7 +435,6 @@ impl<R: Recognition> Menu<R> {
         if screen
             .as_ref()
             .is_some_and(|s| s.group == "exit" && s.point == Some(BACK))
-            && matches!(self.lobby.phase, Phase::Home | Phase::Confirm)
             && !self.matches.complete()
             && !self.reconnecting
             && !self.waiting_for_selection()
@@ -443,14 +442,12 @@ impl<R: Recognition> Menu<R> {
         {
             self.last_read = now;
             let words = self.read(frame)?;
-            if self
-                .lobby
-                .confirmation(
-                    &words,
-                    &self.matches.entry().brawler,
-                    words::collection(&words),
-                )
-                .is_some()
+            // The collection and brawler details share the generic back arrow.
+            if words::collection(&words)
+                || self
+                    .lobby
+                    .confirmation(&words, &self.matches.entry().brawler, false)
+                    .is_some()
             {
                 screen = None;
             }

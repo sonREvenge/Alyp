@@ -349,6 +349,42 @@ fn a_match_goal_cannot_start_the_next_brawler_on_an_unrecognized_screen() -> Res
 }
 
 #[test]
+fn a_trophy_goal_opens_the_next_card_even_when_the_back_arrow_is_visible() -> Result<()> {
+    let (mut m, frame, mut controls) =
+        fixture("trophies=1000\n[[queue]]\nbrawler='Colt'\ntrophies=800")?;
+    m.matches.record_trophies(995)?;
+    m.matches.battle(1., "Bull", "auto");
+    m.matches.finish("win", 35., "auto")?;
+    m.reader.words.push(word("brawlers", 0.1, 0.5));
+    for t in [36., 37., 39.] {
+        assert!(!m.evaluate_with_count(&frame, &mut controls, t, 1005)?);
+    }
+    assert_eq!(m.state, "Choose a brawler");
+    assert_eq!(m.matches.entry().brawler, "Colt");
+    for (t, words) in [
+        (
+            41.,
+            vec![word("brawlers", 0.2, 0.08), word("colt", 0.4, 0.5)],
+        ),
+        (43., vec![word("colt", 0.2, 0.2), word("select", 0.2, 0.85)]),
+    ] {
+        screen(&mut m, "exit", t);
+        m.screen.as_mut().unwrap().point = Some(BACK);
+        m.reader.words = words;
+        m.evaluate(&frame, &mut controls, t, t, false)?;
+    }
+    assert_eq!(controls.taps[1..], [[0.4, 0.5], [0.2, 0.85]]);
+    m.reader.words = vec![word("play", 0.9, 0.9)];
+    for t in [45., 46.] {
+        assert!(!m.evaluate_with_count(&frame, &mut controls, t, 300)?);
+    }
+    assert_eq!(m.lobby.selected, "Colt");
+    assert_eq!(m.matches.trophies, Some(300));
+    assert_eq!(controls.taps[3..], [[0.9, 0.9]]);
+    Ok(())
+}
+
+#[test]
 fn the_previous_brawlers_final_count_cannot_complete_the_next_goal() -> Result<()> {
     let (mut m, frame, mut controls) = fixture("wins=1\n[[queue]]\nbrawler='Colt'\ntrophies=1000")?;
     m.matches.record_trophies(995)?;
