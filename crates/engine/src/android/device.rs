@@ -105,8 +105,11 @@ fn search_text(name: &str) -> Result<String> {
 fn raw_frame(bytes: &[u8]) -> Result<Frame> {
     // Android screencap writes width, height, pixel format and optionally a color space.
     let mut fields = bytes
-        .chunks_exact(4)
-        .map(|v| u32::from_le_bytes(v.try_into().unwrap()));
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(u32::from_le_bytes);
     let w = fields.next().context("Missing frame width")? as usize;
     let h = fields.next().context("Missing frame height")? as usize;
     let format = fields.next().context("Missing pixel format")?;
