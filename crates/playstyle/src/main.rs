@@ -16,6 +16,7 @@ static ALLOC: monty_alloc::LimitedAllocator = monty_alloc::LimitedAllocator;
 
 const LIMIT: usize = 4 * 1024 * 1024;
 const STEP_LIMIT: Duration = Duration::from_millis(50);
+const MAX_SOURCE: usize = 1 << 20;
 const MAX_STATE: usize = 64 * 1024;
 const NAMES: [&str; 24] = [
     "width",
@@ -138,7 +139,7 @@ fn retry_budget(error: &MontyException, elapsed: Duration, cpu: Duration) -> Opt
 impl Program {
     fn new(source: &str) -> Result<Self> {
         ensure!(
-            source.len() <= MAX_STATE && !source.trim().is_empty(),
+            source.len() <= MAX_SOURCE && !source.trim().is_empty(),
             "Invalid playstyle length"
         );
         let code = format!(
@@ -308,9 +309,9 @@ impl Program {
     }
 }
 
-fn read(input: &mut impl BufRead) -> Result<Option<Value>> {
+fn read(input: &mut impl BufRead, limit: u64) -> Result<Option<Value>> {
     let mut line = String::new();
-    if input.take(1024 * 1024).read_line(&mut line)? == 0 {
+    if input.take(limit).read_line(&mut line)? == 0 {
         return Ok(None);
     }
     ensure!(line.ends_with('\n'), "Invalid playstyle request");
@@ -324,19 +325,20 @@ fn send(out: &mut impl Write, body: &Value) -> Result<()> {
 }
 
 fn run(input: &mut impl BufRead, out: &mut impl Write) -> Result<()> {
-    let Some(source) = read(input)? else {
+    // JSON can escape a byte as six characters, plus quotes and a newline.
+    let Some(source) = read(input, (6 * MAX_SOURCE + 3) as u64)? else {
         return Ok(());
     };
-    monty_alloc::set_hard_limit(Some(32 * 1024 * 1024)).map_err(anyhow::Error::msg)?;
+    monty_alloc::set_hard_limit(Some(96 * 1024 * 1024)).map_err(anyhow::Error::msg)?;
     let mut program = Program::new(source.as_str().context("Missing script")?)?;
     drop(source);
     monty_alloc::set_hard_limit(monty_types::memory_limit_with_headroom(Some(LIMIT), false))
         .map_err(anyhow::Error::msg)?;
     send(out, &Value::Bool(true))?;
-    while let Some(context) = read(input)? {
+    while let Some(context) = read(input, 1 << 20)? {
         let result = program.execute(&context, |query| {
             send(out, &query)?;
-            read(input)?.context("Missing playstyle response")
+            read(input, 1 << 20)?.context("Missing playstyle response")
         })?;
         send(out, &result)?;
     }
@@ -359,6 +361,16 @@ mod tests {
     use super::*;
     fn context() -> Value {
         json!({"now":42.5,"width":1920,"enemy_brawler_data":[],"enemy_spawnable_data":[]})
+    }
+
+    #[test]
+    fn source_limit_is_independent_of_persistent_state() -> Result<()> {
+        let mut source = String::from("#");
+        source.push_str(&"x".repeat(MAX_SOURCE - 1));
+        Program::new(&source)?;
+        source.push('x');
+        assert!(Program::new(&source).is_err());
+        Ok(())
     }
 
     #[test]

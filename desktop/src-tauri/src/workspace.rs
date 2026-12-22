@@ -13,7 +13,7 @@ pub struct Workspace {
 
 fn accepted(key: &str, value: &str) -> bool {
     let limit = match key {
-        "profile" => 1 << 20,
+        "profile" => alyp_engine::settings::MAX_PROFILE_BYTES,
         "name" => 256,
         "displayName" => 48,
         "fileDirectory" => 32768,

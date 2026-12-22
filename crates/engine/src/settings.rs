@@ -11,6 +11,8 @@ pub type Point = [f64; 2];
 pub type Region = [f64; 4];
 pub type Controls = BTreeMap<String, Point>;
 pub const TROPHY_REGION: Region = [0.36, 0.10, 0.64, 0.33];
+pub const MAX_PROFILE_BYTES: usize = 4 << 20;
+pub(crate) const MAX_PLAYSTYLE_BYTES: usize = 1 << 20;
 pub const MENU_MAX_AGE: f64 = 2.5;
 pub const BRAWL_BALL: &str = "brawl_ball";
 pub const SOLO: &str = "solo_showdown";
@@ -315,7 +317,10 @@ impl Settings {
         let Some(file) = file else {
             return Ok(Self::default());
         };
-        Self::parse(std::str::from_utf8(&files::read_limited(file, 1 << 20)?)?)
+        Self::parse(std::str::from_utf8(&files::read_limited(
+            file,
+            MAX_PROFILE_BYTES as u64,
+        )?)?)
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
@@ -430,7 +435,7 @@ impl Settings {
                         && name.chars().count() <= 80
                         && !matches!(name.as_str(), "__proto__" | "prototype" | "constructor")
                         && !code.trim().is_empty()
-                        && code.len() <= 65536
+                        && code.len() <= MAX_PLAYSTYLE_BYTES
                 }),
             "Invalid Pyla playstyle library"
         );

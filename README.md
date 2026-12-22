@@ -21,7 +21,7 @@ Switching from the Electron app? Your profiles and match history carry over. Ent
 
 To check capture speed and model latency, select your device and open **Debug → Run benchmark** before starting a session. If your emulator slows down, choose **Power saver** in **Settings → Device & performance** and click **Save**.
 
-In **Playstyles**, choose a default for the queue. Load your roster with your player tag and Brawl Stars API key to give individual brawlers their own styles. Choose **Default** again to make a brawler follow the queue setting.
+In **Playstyles**, choose a default for the queue. You can import `.pyla` files up to 1 MiB each. The whole profile, including imported playstyles, can be up to 4 MiB. Load your roster with your player tag and Brawl Stars API key to give individual brawlers their own styles. Choose **Default** again to make a brawler follow the queue setting.
 
 ## Build from source
 

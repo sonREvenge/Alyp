@@ -2,7 +2,7 @@ use super::{Mode, Planner, Scene, Tick, navigation};
 use crate::{
     child::{Lines, companion},
     files, hud,
-    settings::{CATALOG, Point, Region, brawler_key},
+    settings::{CATALOG, MAX_PLAYSTYLE_BYTES, Point, Region, brawler_key},
     vision::{Detection, GAS, Terrain},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_BYTES: u64 = 64 * 1024;
+const TOO_LARGE: &str = "Playstyles cannot exceed 1 MiB";
 
 pub fn import(path: &Path) -> Result<Value> {
     ensure!(
@@ -23,7 +23,11 @@ pub fn import(path: &Path) -> Result<Value> {
             .is_some_and(|s| s.eq_ignore_ascii_case("pyla")),
         "Choose a .pyla playstyle"
     );
-    let raw = files::read_limited(path, MAX_BYTES).context("Playstyles must be under 64 KiB")?;
+    ensure!(
+        path.metadata()?.len() <= MAX_PLAYSTYLE_BYTES as u64,
+        TOO_LARGE
+    );
+    let raw = files::read_limited(path, MAX_PLAYSTYLE_BYTES as u64)?;
     let text = std::str::from_utf8(&raw)?.trim_start_matches('\u{feff}');
     const INVALID: &str = "Expected a Pyla JSON header with a name, followed by a script";
     let (meta, code) = text.split_once('\n').context(INVALID)?;
@@ -52,10 +56,7 @@ fn response(worker: &mut Lines, deadline: Instant) -> Result<Value> {
 }
 
 fn start(source: &str) -> Result<Lines> {
-    ensure!(
-        source.len() <= MAX_BYTES as usize,
-        "Playstyles must be under 64 KiB"
-    );
+    ensure!(source.len() <= MAX_PLAYSTYLE_BYTES, TOO_LARGE);
     let mut cmd = companion("alyp-style")?;
     let mut worker = Lines::spawn(&mut cmd, 16 * 1024)?;
     worker.send(source)?;
@@ -442,8 +443,21 @@ mod tests {
             fs::write(&file, source)?;
             assert!(import(&file).is_err());
         }
-        fs::write(&file, vec![b'a'; 65537])?;
-        assert!(import(&file).is_err());
+        fs::write(&file, vec![b'a'; MAX_PLAYSTYLE_BYTES + 1])?;
+        assert_eq!(import(&file).unwrap_err().to_string(), TOO_LARGE);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the built alyp-style companion"]
+    fn imports_a_full_size_playstyle_with_escaped_characters() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("style.pyla");
+        let mut file = String::from("{\"name\":\"Large\"}\nmovement = (0, 0)\n#");
+        file.push_str(&"\"".repeat(MAX_PLAYSTYLE_BYTES - file.len()));
+        fs::write(&path, &file)?;
+        let imported = import(&path)?;
+        assert_eq!(imported["code"], file.split_once('\n').unwrap().1);
         Ok(())
     }
 

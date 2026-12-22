@@ -631,7 +631,7 @@ export function Playstyles({ parsed, stats, openRoster, setProfile, active, busy
           if (Object.hasOwn(library, selected.name)) throw new Error(t("A playstyle with this name already exists."));
           if (Object.keys(library).length >= 32) throw new Error(t("Remove a playstyle before importing another."));
           const next = stringify({ ...doc, pyla_styles: { ...library, [selected.name]: selected.code } });
-          if (new TextEncoder().encode(next).length > 1024 * 1024) throw new Error(t("This profile is too large to save."));
+          if (new TextEncoder().encode(next).length > 4 * 1024 * 1024) throw new Error(t("This profile is too large to save."));
           setProfile(next);
         })}><Import aria-hidden="true" />{t("Import .pyla")}</Button>
       </div>

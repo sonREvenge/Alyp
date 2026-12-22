@@ -1,4 +1,4 @@
-use super::{MAX_FILES, MAX_IMAGE, MAX_JSON};
+use super::{MAX_FILES, MAX_IMAGE, MAX_JSON, MAX_MANIFEST};
 use crate::frame::Frame;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -33,8 +33,11 @@ impl Recording {
             let file = zip
                 .by_name("manifest.json")
                 .context("The ZIP has no Alyp recording manifest")?;
-            ensure!(file.size() <= MAX_JSON, "Recording metadata is too large");
-            serde_json::from_slice::<Value>(&data(file, MAX_JSON)?)?
+            ensure!(
+                file.size() <= MAX_MANIFEST,
+                "Recording metadata is too large"
+            );
+            serde_json::from_slice::<Value>(&data(file, MAX_MANIFEST)?)?
         };
         ensure!(manifest.is_object(), "Invalid Alyp recording manifest");
         ensure!(

@@ -118,7 +118,7 @@ export function readProfile(profile) {
     if (typeof library !== "object" || Array.isArray(library) || Object.keys(library).length > 32 ||
       Object.entries(library).some(([name, code]) => !name.trim() || Array.from(name).length > 80 ||
         reservedNames.has(name) || /\p{Cc}/u.test(name) || typeof code !== "string" ||
-        !code.trim() || encoder.encode(code).length > 65536)) {
+        !code.trim() || encoder.encode(code).length > 1024 * 1024)) {
       throw new Error(t("Invalid Pyla playstyle library."));
     }
     const options = doc.pyla_options ?? {};

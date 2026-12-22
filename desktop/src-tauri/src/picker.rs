@@ -182,7 +182,10 @@ pub fn resolve(data: &Value) -> Result<Value> {
 }
 
 pub fn profile(file: &Path) -> Result<Value> {
-    let raw = String::from_utf8(read_limited(file, 1 << 20)?)?;
+    let raw = String::from_utf8(read_limited(
+        file,
+        alyp_engine::settings::MAX_PROFILE_BYTES as u64,
+    )?)?;
     Ok(
         json!({"name":file.file_name().and_then(|n|n.to_str()),"profile":raw.trim_start_matches('\u{feff}')}),
     )

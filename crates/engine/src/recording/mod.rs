@@ -15,6 +15,7 @@ use std::thread;
 use uuid::Uuid;
 
 const MAX_FILES: usize = 200_000;
+const MAX_MANIFEST: u64 = 16 << 20;
 const MAX_JSON: u64 = 1024 * 1024;
 const MAX_IMAGE: u64 = 128 * 1024 * 1024;
 

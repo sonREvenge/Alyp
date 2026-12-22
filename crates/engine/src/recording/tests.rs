@@ -41,6 +41,22 @@ fn slow_writer_bounds_frame_memory_and_keeps_metadata() -> Result<()> {
 }
 
 #[test]
+fn a_recording_can_include_a_full_size_playstyle() -> Result<()> {
+    let dest = tempfile::tempdir()?;
+    let (channel, rx) = capture(1);
+    let status = channel.status.clone();
+    channel.submit(event(1.), Some(&Frame::bgr(4, 4, vec![0; 48])?));
+    drop(channel);
+    let mut config = Settings::default();
+    let code = "#".repeat(crate::settings::MAX_PLAYSTYLE_BYTES);
+    config.pyla_styles.insert("Demo".into(), code.clone());
+    writer::write(dest.path(), &config, 0., rx, &status)?;
+    let recording = Recording::open(&dest.path().join("capture.zip"))?;
+    assert_eq!(recording.manifest["settings"]["pyla_styles"]["Demo"], code);
+    Ok(())
+}
+
+#[test]
 fn hitting_the_file_limit_preserves_the_last_complete_pair() -> Result<()> {
     let dest = tempfile::tempdir()?;
     let (channel, rx) = capture(3);

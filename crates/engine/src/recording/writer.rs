@@ -1,4 +1,4 @@
-use super::{MAX_FILES, MAX_JSON, Sample, Status};
+use super::{MAX_FILES, MAX_JSON, MAX_MANIFEST, Sample, Status};
 use crate::{files, settings::Settings};
 use anyhow::{Result, ensure};
 use image::{
@@ -89,7 +89,7 @@ pub(super) fn write(
             "input_semantics":"commands submitted to the input backend, without game acknowledgement"
         }))?;
         ensure!(
-            manifest.len() <= MAX_JSON as usize,
+            manifest.len() <= MAX_MANIFEST as usize,
             "The profile is too large for a diagnostic recording"
         );
         archive.put("manifest.json", &manifest)?;
