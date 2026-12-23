@@ -1493,6 +1493,53 @@ input::-webkit-search-cancel-button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.aim-options {
+  container: aim / inline-size;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.aim-options label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-content: start;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+@container aim (max-width: 610px) {
+  .aim-options label {
+    grid-column: 1 / -1;
+  }
+}
+.aim-options label:hover {
+  background: var(--muted);
+}
+.aim-options label:has(:checked) {
+  background: var(--accent);
+  border-color: var(--foreground);
+}
+.aim-options label:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.aim-options input {
+  accent-color: var(--foreground);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.aim-options small {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
 .settings-pair {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }

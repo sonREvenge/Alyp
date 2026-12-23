@@ -23,6 +23,16 @@ To check capture speed and model latency, select your device and open **Debug �
 
 In **Playstyles**, choose a default for the queue. You can import `.pyla` files up to 1 MiB each. The whole profile, including imported playstyles, can be up to 4 MiB. Load your roster with your player tag and Brawl Stars API key to give individual brawlers their own styles. Choose **Default** again to make a brawler follow the queue setting.
 
+### Attack aim
+
+Open **Settings → Device & performance → Attack aim** and save your choice before starting a session.
+
+- **Manual aim** lets Alyp direct each attack. If a playstyle requests a shot without a direction, Alyp uses its selected target or waits for one.
+- **Autoaim** lets the game aim by pressing the attack button without dragging it.
+- **Auto** is the default, including for existing profiles. Alyp uses autoaim for a lone enemy at close range and keeps precise control over charged shots, lobbed attacks and directions supplied by playstyles.
+
+Passes, shots on goal, healing allies, supers and gadgets keep their own targeting rules.
+
 ## Build from source
 
 Install Rust with rustup, Node.js 24 and CMake. On Windows, use the Visual Studio C++ build tools and MSYS2 with `mingw-w64-ucrt-x86_64-gcc` and `mingw-w64-ucrt-x86_64-zlib`. On macOS, use Xcode Command Line Tools and NASM.

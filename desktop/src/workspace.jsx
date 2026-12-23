@@ -1,6 +1,6 @@
 import React from "react";
 import { stringify } from "smol-toml";
-import { Check, ChevronLeft, ChevronRight, Import, RotateCcw, UserRound } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Crosshair, Import, MousePointerClick, RotateCcw, Shuffle, UserRound } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { SearchField } from "../ui/SearchField";
@@ -11,12 +11,14 @@ import { Disclosure } from "./disclosure";
 import { NumberSetting } from "./number-setting";
 import { performanceMode, performanceModes, performanceSettings } from "./performance";
 import { useScrollEdges } from "./scroll-edges";
-import { customActions } from "./profile";
+import { aimModes, customActions } from "./profile";
 import { assignedStyle, assignStyle, styleName, styleOptions, styleRules, withStyleRules } from "./playstyle-rules";
 import { brawlersByKey, matchesBrawler } from "./brawler-catalog";
 import { rosterKey } from "../roster.cjs";
 import { IconButton } from "../ui/IconButton";
 import { brawlerName, compare, formatNumber, language, msg, t } from "./i18n";
+
+const aimIcons = { manual: Crosshair, autoaim: MousePointerClick, auto: Shuffle };
 
 const modeLabels = {
   "Power saver": msg("Power saver"),
@@ -336,6 +338,30 @@ export function SettingsPanel({
             {t("Use zero to start video at the device resolution. PNG captures use the full device resolution.")}
           </p>
         </Disclosure>
+      </section>
+      <section className="box settings-card" aria-labelledby="attack-aim-title">
+        <h2 id="attack-aim-title">{t("Attack aim")}</h2>
+        <div className="aim-options" role="radiogroup" aria-labelledby="attack-aim-title">
+          {aimModes.map(([key, title, detail]) => {
+            const Icon = aimIcons[key];
+            return (
+              <label key={key}>
+                <Icon size={17} aria-hidden="true" />
+                <span>{t(title)}</span>
+                <input
+                  type="radio"
+                  name="aim_mode"
+                  value={key}
+                  checked={(doc.aim_mode ?? "auto") === key}
+                  onChange={() => update("aim_mode", key)}
+                  aria-label={t(title)}
+                  aria-describedby={`aim-${key}-hint`}
+                />
+                <small id={`aim-${key}-hint`}>{t(detail)}</small>
+              </label>
+            );
+          })}
+        </div>
       </section>
       <div className="settings-pair">
         <section className="box settings-card session-settings">

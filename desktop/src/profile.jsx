@@ -27,6 +27,11 @@ import { brawlerName, msg, t } from "./i18n";
 
 const trioShowdown = "trio_showdown";
 const defaultAbilities = ["super", "gadget", "hypercharge"];
+export const aimModes = [
+  ["manual", msg("Manual aim"), msg("Alyp aims each shot at the selected target.")],
+  ["autoaim", msg("Autoaim"), msg("Tap the attack button and let the game aim.")],
+  ["auto", msg("Auto"), msg("Use autoaim against a lone enemy up close. Aim other shots.")],
+];
 const gadgetModes = [
   ["auto", msg("Automatic")],
   ["tap", msg("Tap only")],
@@ -178,8 +183,9 @@ export function readProfile(profile) {
     }
     if (["camera_tracking", "read_badges", "projectile_dodge"].some(
       key => doc[key] !== undefined && typeof doc[key] !== "boolean"
-    ) || (doc.aim_delay_ms !== undefined &&
-      (!Number.isInteger(doc.aim_delay_ms) || doc.aim_delay_ms < 0 || doc.aim_delay_ms > 250))
+    ) || (doc.aim_mode !== undefined && !aimModes.some(([key]) => key === doc.aim_mode))
+      || (doc.aim_delay_ms !== undefined &&
+        (!Number.isInteger(doc.aim_delay_ms) || doc.aim_delay_ms < 0 || doc.aim_delay_ms > 250))
       || (doc.minimum_attack_delay !== undefined &&
         (!Number.isFinite(doc.minimum_attack_delay) || doc.minimum_attack_delay < 0 || doc.minimum_attack_delay > 10))) {
       throw new Error(t("Check the combat settings."));
