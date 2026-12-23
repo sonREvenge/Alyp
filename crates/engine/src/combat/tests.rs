@@ -662,3 +662,128 @@ fn scripts_cannot_spend_abilities_or_drop_the_ball_while_carrying() -> Result<()
     assert!(touch.actions[0].get("move").is_some());
     Ok(())
 }
+
+#[test]
+fn attack_modes_only_mix_on_close_unambiguous_shots() -> Result<()> {
+    use crate::vision::Detection;
+    let frame = Frame::bgr(24, 16, vec![0; 24 * 16 * 3])?;
+    let entry = Entry::default();
+    let targets = ["enemy", "enemy_spawnable"].map(|label| Detection {
+        label,
+        point: [0.55, 0.5],
+        score: 1.,
+        bounds: [0.; 4],
+    });
+    for (mode, distance, count, label, tap) in [
+        ("manual", 0.1, 1, "enemy", false),
+        ("autoaim", 0.4, 2, "enemy", true),
+        ("autoaim", 0.1, 1, "teammate", false),
+        ("auto", 0.1, 1, "enemy", true),
+        ("auto", 0.3, 1, "enemy", false),
+        ("auto", 0.1, 2, "enemy", false),
+        ("auto", 0.1, 1, "box", false),
+    ] {
+        let settings = Settings::parse(&format!("aim_mode='{mode}'"))?;
+        let mut t = tick(&frame, &settings, &entry);
+        t.objects = &targets[..count];
+        let d = Decision {
+            target_label: Some(label),
+            attack_offset: Some([distance, 0.]),
+            ..action()
+        };
+        let mut touch = SimulatedTouch::default();
+        Combat::new(&settings.controls).apply(&mut touch, &d, &t, || true)?;
+        assert_eq!(
+            touch.actions[1]["aim"],
+            json!(if tap { None } else { d.aim })
+        );
+    }
+    assert_eq!(Settings::parse("")?.aim_mode, AimMode::Auto);
+    assert!(Settings::parse("aim_mode='invalid'").is_err());
+    Ok(())
+}
+
+#[test]
+fn autoaim_centers_charges_and_respects_script_timing() -> Result<()> {
+    let settings = Settings::parse("aim_mode='autoaim'")?;
+    let frame = Frame::bgr(24, 16, vec![0; 24 * 16 * 3])?;
+    let entry = Entry {
+        hold_seconds: 0.5,
+        ..Default::default()
+    };
+    let mut t = tick(&frame, &settings, &entry);
+    let mut control = Combat::new(&settings.controls);
+    let mut touch = SimulatedTouch::default();
+    for at in [1., 1.6] {
+        t.now = at;
+        control.apply(&mut touch, &action(), &t, || true)?;
+        assert_eq!(
+            touch
+                .actions
+                .iter()
+                .rev()
+                .find(|a| a.get("hold").is_some())
+                .unwrap()["aim"],
+            json!([0., 0.])
+        );
+    }
+    assert_eq!(touch.actions.last().unwrap()["release_attack"], true);
+    let d = Decision {
+        script_actions: Some(vec!["attack".into()]),
+        script_aims: vec![Some([0., 1.])],
+        ..Default::default()
+    };
+    assert_eq!(control.apply(&mut touch, &d, &t, || true)?, "Waiting");
+    t.now += 1.;
+    assert_eq!(control.apply(&mut touch, &d, &t, || true)?, "attack");
+    assert_eq!(touch.actions.last().unwrap()["aim"], Value::Null);
+    Ok(())
+}
+
+#[test]
+fn manual_scripts_wait_for_a_direction_before_spending_the_attack() -> Result<()> {
+    let settings = Settings::parse("aim_mode='manual'")?;
+    let frame = Frame::bgr(24, 16, vec![0; 24 * 16 * 3])?;
+    let entry = Entry::default();
+    let t = tick(&frame, &settings, &entry);
+    let mut touch = SimulatedTouch::default();
+    let mut control = Combat::new(&settings.controls);
+    let mut d = Decision {
+        script_actions: Some(vec!["attack".into()]),
+        ..Default::default()
+    };
+    assert_eq!(control.apply(&mut touch, &d, &t, || true)?, "Waiting");
+    assert!(touch.actions.is_empty());
+    d.aim = Some([1., 0.]);
+    assert_eq!(control.apply(&mut touch, &d, &t, || true)?, "attack");
+    assert_eq!(touch.actions[0]["aim"], json!([1., 0.]));
+    Ok(())
+}
+
+#[test]
+fn auto_keeps_explicit_playstyle_aim_at_close_range() -> Result<()> {
+    let settings = Settings::default();
+    let frame = Frame::bgr(24, 16, vec![0; 24 * 16 * 3])?;
+    let entry = Entry::default();
+    let mut t = tick(&frame, &settings, &entry);
+    t.objects = &[crate::vision::Detection {
+        label: "enemy",
+        point: [0.55, 0.5],
+        score: 1.,
+        bounds: [0.; 4],
+    }];
+    let d = Decision {
+        target_label: Some("enemy"),
+        attack_offset: Some([0.075, 0.]),
+        script_actions: Some(vec!["attack".into()]),
+        script_aims: vec![Some([0., -1.])],
+        ..action()
+    };
+    let mut touch = SimulatedTouch::default();
+    Combat::new(&settings.controls).apply(&mut touch, &d, &t, || true)?;
+    assert_eq!(
+        touch.actions[1],
+        json!({"tap":settings.controls["attack"],"aim":[0., -1.]})
+    );
+    Ok(())
+}

@@ -1,7 +1,7 @@
 mod supers;
 use crate::{
     hud,
-    settings::{Controls, GadgetMode, Point},
+    settings::{AimMode, Controls, GadgetMode, Point},
     strategy::{Decision, Tick, gadget_aim},
 };
 use anyhow::{Result, bail, ensure};
@@ -120,9 +120,49 @@ fn drag_end(start: Point, aim: Point, ratio: f64) -> Option<Point> {
     (((end[0] - start[0]) * ratio).hypot(end[1] - start[1]) >= 0.012).then_some(end)
 }
 
-fn throw_end(start: Point, d: &Decision, t: &Tick, script: Option<usize>) -> Option<Point> {
+fn charge_direction(tick: &Tick, decision: &Decision, aim: Point) -> Point {
+    if tick.settings.aim_mode == AimMode::Autoaim && decision.target_label != Some("teammate") {
+        [0.; 2]
+    } else {
+        aim
+    }
+}
+
+fn use_autoaim(tick: &Tick, decision: &Decision, scripted_aim: bool) -> bool {
+    if decision.target_label == Some("teammate") {
+        return false;
+    }
+    match tick.settings.aim_mode {
+        AimMode::Manual => false,
+        AimMode::Autoaim => true,
+        AimMode::Auto => {
+            // A tap lets the game pick its own target. Keep precise shots directional.
+            !scripted_aim
+                && !tick.entry.lob
+                && !tick.entry.is_thunder_frogs()
+                && tick.entry.hold_seconds == 0.
+                && decision.target_label == Some("enemy")
+                && decision
+                    .attack_offset
+                    .is_some_and(|[x, y]| x.hypot(y) <= (tick.entry.reach * 0.45).min(0.18))
+                && tick
+                    .objects
+                    .iter()
+                    .filter(|o| matches!(o.label, "enemy" | "enemy_spawnable" | "box"))
+                    .count()
+                    == 1
+        }
+    }
+}
+
+fn throw_end(
+    start: Point,
+    d: &Decision,
+    t: &Tick,
+    script_aim: Option<(Point, f64)>,
+) -> Option<Point> {
     let range = t.entry.reach;
-    let offset = if let Some((dir, length)) = script.and_then(|i| d.script_aim(i)) {
+    let offset = if let Some((dir, length)) = script_aim {
         let distance = if length > 1. { length / 1080. } else { range };
         dir.map(|v| v * distance)
     } else {
@@ -205,7 +245,7 @@ impl Combat {
                 self.reset(touch)?;
                 return Ok("Charge cancelled");
             };
-            let sent = touch.hold(attack, aim)?;
+            let sent = touch.hold(attack, charge_direction(tick, decision, aim))?;
             if !fresh() {
                 return self.suspend(touch);
             }
@@ -305,12 +345,10 @@ impl Combat {
                 touch.supports_hold(),
                 "Charged attacks require multitouch input. Use automatic or bridge input."
             );
-            touch.hold(
-                attack,
-                decision
-                    .aim
-                    .ok_or_else(|| anyhow::anyhow!("Missing charge direction"))?,
-            )?;
+            let aim = decision
+                .aim
+                .ok_or_else(|| anyhow::anyhow!("Missing charge direction"))?;
+            touch.hold(attack, charge_direction(tick, decision, aim))?;
             if !fresh() {
                 return self.suspend(touch);
             }
@@ -331,16 +369,15 @@ impl Combat {
                 return Ok(self.idle());
             };
             touch.swipe(self.points[ability], end, 72)?;
-        } else if ability == "attack" && entry.is_thunder_frogs() {
-            let Some(end) = throw_end(attack, decision, tick, None) else {
+        } else if ability == "attack" {
+            if !self.fire(touch, decision, tick, None)? {
                 return Ok(self.idle());
-            };
-            touch.swipe(attack, end, 72)?;
-        } else if matches!(ability, "attack" | "pass" | "shoot") {
-            touch.tap(attack, decision.aim)?;
+            }
             if supporting {
                 self.cooldowns.support = Some(now + 0.48);
             }
+        } else if matches!(ability, "pass" | "shoot") {
+            touch.tap(attack, decision.aim)?;
         } else {
             touch.tap(self.points[ability], None)?;
         }
@@ -362,6 +399,31 @@ impl Combat {
         } else {
             self.suspend(touch)
         }
+    }
+
+    fn fire(
+        &self,
+        touch: &mut dyn Touch,
+        decision: &Decision,
+        tick: &Tick,
+        script_aim: Option<(Point, f64)>,
+    ) -> Result<bool> {
+        let start = self.points["attack"];
+        if use_autoaim(tick, decision, script_aim.is_some()) {
+            touch.tap(start, None)?;
+        } else if tick.entry.is_thunder_frogs() {
+            let Some(end) = throw_end(start, decision, tick, script_aim) else {
+                return Ok(false);
+            };
+            touch.swipe(start, end, 72)?;
+        } else {
+            let aim = script_aim.map(|(dir, _)| dir).or(decision.aim);
+            if aim.is_none() && tick.settings.aim_mode == AimMode::Manual {
+                return Ok(false);
+            }
+            touch.tap(start, aim)?;
+        }
+        Ok(true)
     }
 
     fn script_actions(
@@ -406,10 +468,15 @@ impl Combat {
                         touch.supports_hold(),
                         "This playstyle needs multitouch for charged attacks."
                     );
-                    let aim = explicit
-                        .or(decision.aim)
-                        .or(decision.direction)
-                        .unwrap_or([0., -1.]);
+                    let aim = if tick.settings.aim_mode == AimMode::Autoaim {
+                        [0.; 2]
+                    } else if let Some(dir) = explicit.or(decision.aim) {
+                        dir
+                    } else if tick.settings.aim_mode == AimMode::Manual {
+                        continue;
+                    } else {
+                        decision.direction.unwrap_or([0., -1.])
+                    };
                     if touch.hold(self.points["attack"], aim)? {
                         self.held = Some((self.held.map_or(now, |(t, _)| t), now));
                         result = "Charging attack";
@@ -473,23 +540,13 @@ impl Combat {
                         result = key;
                         break;
                     }
-                    if key == "attack" && tick.entry.is_thunder_frogs() {
-                        let Some(end) = throw_end(self.points[key], decision, tick, Some(index))
-                        else {
-                            continue;
-                        };
-                        touch.swipe(self.points[key], end, 72)?;
-                    } else {
-                        let aim = if key == "attack" {
-                            explicit.or(decision.aim)
-                        } else {
-                            explicit
-                        };
-                        touch.tap(self.points[key], aim)?;
-                    }
                     if key == "attack" {
+                        if !self.fire(touch, decision, tick, aim)? {
+                            continue;
+                        }
                         self.last_attack = now;
                     } else {
+                        touch.tap(self.points[key], explicit)?;
                         self.cooldowns.start(key, now + 0.8);
                     }
                     result = key;

@@ -91,6 +91,15 @@ fn builtin(style: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+pub enum AimMode {
+    Manual,
+    Autoaim,
+    #[default]
+    Auto,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum GadgetMode {
     #[default]
     Auto,
@@ -252,6 +261,7 @@ pub struct Settings {
     pub projectile_dodge: bool,
     pub read_badges: bool,
     pub camera_tracking: bool,
+    pub aim_mode: AimMode,
     pub aim_delay_ms: u32,
     pub minimum_attack_delay: f64,
     pub smooth_movement: bool,
@@ -302,6 +312,7 @@ impl Default for Settings {
             projectile_dodge: false,
             read_badges: false,
             camera_tracking: false,
+            aim_mode: AimMode::Auto,
             aim_delay_ms: 0,
             minimum_attack_delay: 0.28,
             smooth_movement: true,
