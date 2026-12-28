@@ -19,6 +19,8 @@ const STATES: [&str; 9] = [
 fn result(message: &str) -> bool {
     matches!(message, "win" | "loss" | "draw")
         || message
+            .trim_start_matches("solo-")
+            .trim_start_matches("duo-")
             .strip_prefix("rank-")
             .is_some_and(|rank| matches!(rank.parse::<u8>(), Ok(1..=10)))
         || matches!(

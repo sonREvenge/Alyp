@@ -108,7 +108,7 @@ const messages = new Set([
 export function sessionText(value) {
   if (!value || typeof value !== "string") return value;
   if (messages.has(value)) return t(value);
-  if (/^rank-\d{1,2}$/.test(value)) return matchResult(value).label;
+  if (/^(?:(?:solo|duo)-)?rank-\d{1,2}$/.test(value)) return matchResult(value).label;
   const text = runtimeText(value);
   return text === value && value.length <= 80 ? brawlerName(value) : text;
 }

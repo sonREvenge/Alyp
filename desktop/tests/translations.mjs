@@ -171,3 +171,15 @@ test("translated brawler names round-trip to the original profile name", async (
   const order = historyNames({ name: "", sort: "name", view: "brawlers" }).name_order;
   assert.ok(order.indexOf("Ruffs") < order.indexOf("Mortis"));
 });
+
+test("Showdown results use the mode and prefer confirmed trophy counts", async () => {
+  const { matchResult, trophyChange } = await import("../src/history-result.js");
+  for (const [mode, draw, last] of [["solo", 5, 10], ["duo", 3, 5], ["trio", 3, 4]]) {
+    for (let rank = 1; rank <= last; rank++) {
+      const expected = rank < draw ? "win" : rank === draw ? "draw" : "loss";
+      assert.equal(matchResult(mode + "-rank-" + rank).outcome, expected);
+    }
+  }
+  assert.equal(trophyChange({ before: 999, estimate: 1 }).direction, 1);
+  assert.equal(trophyChange({ before: 999, after: 998, estimate: 1 }).direction, -1);
+});

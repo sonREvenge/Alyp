@@ -5,12 +5,13 @@ mod hash;
 pub mod matches;
 mod prestige;
 mod queries;
+mod showdown;
 mod trophies;
 
 use crate::{
     files,
     i18n::{Language, Locale},
-    settings::{catalog_name, fold_case},
+    settings::{DUO, SOLO, TRIO, catalog_name, fold_case},
 };
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -24,9 +25,8 @@ use std::time::Duration;
 
 pub const CLOCK: &str =
     "CASE WHEN ended GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN julianday(ended) END";
-pub const WIN: &str = "outcome IN ('win','rank-1','trio-rank-1','trio-rank-2')";
-pub const LOSS: &str =
-    "(outcome IN ('loss','trio-rank-4') OR (outcome LIKE 'rank-%' AND outcome!='rank-1'))";
+pub const WIN: &str = "outcome IN ('win','rank-1','solo-rank-1','solo-rank-2','solo-rank-3','solo-rank-4','duo-rank-1','duo-rank-2','trio-rank-1','trio-rank-2')";
+pub const LOSS: &str = "(outcome IN ('loss','solo-rank-6','solo-rank-7','solo-rank-8','solo-rank-9','solo-rank-10','duo-rank-4','duo-rank-5','trio-rank-4') OR (outcome LIKE 'rank-%' AND outcome!='rank-1'))";
 pub const DURATION: &str =
     "CASE WHEN typeof(seconds) IN ('integer','real') AND seconds > 0 THEN seconds END";
 
@@ -42,18 +42,43 @@ const PROGRESS: &str = "CREATE TABLE IF NOT EXISTS queue_progress (
 )";
 
 pub fn is_win(outcome: &str) -> bool {
-    matches!(outcome, "win" | "rank-1" | "trio-rank-1" | "trio-rank-2")
+    matches!(
+        outcome,
+        "win"
+            | "rank-1"
+            | "solo-rank-1"
+            | "solo-rank-2"
+            | "solo-rank-3"
+            | "solo-rank-4"
+            | "duo-rank-1"
+            | "duo-rank-2"
+            | "trio-rank-1"
+            | "trio-rank-2"
+    )
+}
+
+pub(crate) fn placement(mode: &str, outcome: &str) -> Option<String> {
+    let (prefix, max) = match mode {
+        SOLO => ("solo", 10),
+        DUO => ("duo", 5),
+        TRIO => ("trio", 4),
+        _ => return None,
+    };
+    let rank = outcome.strip_prefix("rank-")?.parse::<u8>().ok()?;
+    (1..=max)
+        .contains(&rank)
+        .then(|| format!("{prefix}-rank-{rank}"))
 }
 
 fn migrate(db: &mut Connection) -> Result<()> {
     let version =
         |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
-    if version(db)? >= 10 {
+    if version(db)? >= 11 {
         return Ok(());
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let v = version(&tx)?;
-    if v >= 10 {
+    if v >= 11 {
         return Ok(());
     }
     tx.execute_batch(include_str!("schema.sql"))?;
@@ -97,7 +122,18 @@ fn migrate(db: &mut Connection) -> Result<()> {
             [],
         )?;
     }
-    tx.pragma_update(None, "user_version", 10)?;
+    for mode in [SOLO, DUO, TRIO] {
+        for rank in 1..=10 {
+            let raw = format!("rank-{rank}");
+            if let Some(result) = placement(mode, &raw) {
+                tx.execute(
+                    "UPDATE matches SET outcome=? WHERE game_mode=? AND outcome=?",
+                    params![result, mode, raw],
+                )?;
+            }
+        }
+    }
+    tx.pragma_update(None, "user_version", 11)?;
     tx.commit()?;
     Ok(())
 }
@@ -300,6 +336,25 @@ fn cells(row: &rusqlite::Row<'_>, length: usize) -> rusqlite::Result<Vec<Value>>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn showdown_results_agree_with_history() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        for (mode, draw, last) in [(SOLO, 5, 10), (DUO, 3, 5), (TRIO, 3, 4)] {
+            for rank in 1..=last {
+                let name = placement(mode, &format!("rank-{rank}")).unwrap();
+                assert_eq!(is_win(&name), rank < draw);
+                let result = db.query_row(
+                    &format!("SELECT {WIN}, {LOSS} FROM (SELECT ? AS outcome)"),
+                    [name],
+                    |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
+                )?;
+                assert_eq!(result, (rank < draw, rank > draw));
+            }
+            assert!(placement(mode, &format!("rank-{}", last + 1)).is_none());
+        }
+        Ok(())
+    }
+
     #[test]
     fn upgrades_older_schemas_and_imports_only_new_matches() -> Result<()> {
         let dir = tempfile::tempdir()?;

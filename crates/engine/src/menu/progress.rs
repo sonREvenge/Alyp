@@ -6,7 +6,7 @@ use crate::{
     frame::Frame,
     history::is_win,
     ocr::{Word, words},
-    settings::{Point, TRIO, brawler_key},
+    settings::{Point, brawler_key},
 };
 use anyhow::Result;
 use rusqlite::ErrorCode;
@@ -227,7 +227,7 @@ impl<R: Recognition> Menu<R> {
         let expired = self.last_read - since >= TROPHY_READ_TIMEOUT;
         let stale = pending.zip(value).is_some_and(|(p, n)| {
             let reached = targeted && n >= target;
-            !reached && p.unchanged(n) && (p.won || targeted && !expired)
+            !reached && p.unchanged(n) && (p.expects_gain || targeted && !expired)
         });
         if let Some(count) = value
             && stable
@@ -453,8 +453,30 @@ impl<R: Recognition> Menu<R> {
             }
             read = Some(words);
         }
+        if !connection && screen.is_none() && !matches!(self.reward, Reward::Claw { .. }) {
+            self.last_read = now;
+            let words = match read.take() {
+                Some(words) => words,
+                None => self.read(frame)?,
+            };
+            let title = [0., 0., 0.21, 0.12];
+            if lobby::home(&words).is_none()
+                && (words::find(&words, &["mega quests", "mega quetes"], title).is_some()
+                    || words::find(&words, &["mega"], title).is_some()
+                        && (matches!(self.reward, Reward::Present { .. } | Reward::Granted(_))
+                            || words::find(&words, &["quests", "quetes"], [0., 0., 0.35, 0.12])
+                                .is_some()))
+            {
+                screen = Some(Screen {
+                    group: "daily".into(),
+                    label: "Continue daily rewards".into(),
+                    point: Some([0.5, 0.5]),
+                });
+            }
+            read = Some(words);
+        }
         let group = screen.as_ref().map_or("", |s| s.group.as_str());
-        if !connection && self.open_reward(frame, input, screen.as_ref(), now)? {
+        if !connection && self.open_reward(input, screen.as_ref(), now)? {
             return Ok(false);
         }
         if self.progress_stalled(group, now, input)? {
@@ -496,6 +518,15 @@ impl<R: Recognition> Menu<R> {
             }
         }
         let mut outcome = match &screen {
+            // The rank 1 template can also match the leading digit of 10.
+            Some(s)
+                if group == "result"
+                    && s.label == "rank-1"
+                    && self.showdown()
+                    && words::result(&words, true).as_deref() == Some("rank-10") =>
+            {
+                Some("rank-10".into())
+            }
             Some(s) if group == "result" => Some(s.label.clone()),
             None => words::result(&words, self.showdown()),
             _ => None,
@@ -551,10 +582,18 @@ impl<R: Recognition> Menu<R> {
         } else {
             None
         };
-        if let Some(rank @ ("rank-1" | "rank-2" | "rank-3" | "rank-4")) = outcome.as_deref()
-            && mode.unwrap_or(&self.game_mode) == TRIO
+        let mode = self
+            .matches
+            .match_mode
+            .as_deref()
+            .or(mode)
+            .unwrap_or(&self.game_mode)
+            .to_owned();
+        if let Some(rank) = outcome
+            .as_deref()
+            .and_then(|r| crate::history::placement(&mode, r))
         {
-            outcome = Some(format!("trio-{rank}"));
+            outcome = Some(rank);
         }
         self.outcome = outcome;
         if self.in_lobby {
@@ -565,11 +604,8 @@ impl<R: Recognition> Menu<R> {
         let finished = self.matches.progress.index;
         if !self.matches.complete() && (self.outcome.is_some() || self.in_lobby) {
             save(input, || {
-                self.matches.finish(
-                    self.outcome.as_deref().unwrap_or("unknown"),
-                    now,
-                    mode.unwrap_or(""),
-                )
+                self.matches
+                    .finish(self.outcome.as_deref().unwrap_or("unknown"), now, &mode)
             })?;
         }
         let friendly = self.in_lobby && words::friendly(&words);

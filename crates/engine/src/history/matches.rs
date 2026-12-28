@@ -220,7 +220,7 @@ pub(crate) struct PendingTrophies {
     id: i64,
     pub index: usize,
     before: u64,
-    pub won: bool,
+    pub expects_gain: bool,
     may_gain: bool,
 }
 
@@ -341,7 +341,7 @@ impl Matches {
         }
         let before = align_before(before, total);
         if total.abs_diff(before) > MAX_MATCH_CHANGE
-            || pending.is_some_and(|p| p.won && total < before)
+            || pending.is_some_and(|p| p.expects_gain && total < before)
         {
             return None;
         }
@@ -437,12 +437,18 @@ impl Matches {
         }
         tx.commit()?;
         self.start = None;
-        self.pending_trophies = self.before.take().map(|before| PendingTrophies {
-            id,
-            index: self.progress.index,
-            before,
-            won,
-            may_gain: won || matches!(outcome, "unknown" | "rank-2" | "rank-3" | "rank-4"),
+        self.pending_trophies = self.before.take().map(|before| {
+            let estimate = super::showdown::estimate(outcome, before);
+            PendingTrophies {
+                id,
+                index: self.progress.index,
+                before,
+                // High-trophy solo wins can still lose trophies.
+                expects_gain: won && estimate.is_none_or(|delta| delta > 0),
+                may_gain: won
+                    || estimate.is_some_and(|delta| delta > 0)
+                    || matches!(outcome, "unknown" | "rank-2" | "rank-3" | "rank-4"),
+            }
         });
         if let Some(goal) = goal {
             return Ok(self.advance(goal));

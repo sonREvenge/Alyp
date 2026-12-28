@@ -129,7 +129,6 @@ impl<R: Recognition> Menu<R> {
 
     pub(super) fn open_reward(
         &mut self,
-        frame: &Frame,
         input: &mut dyn Input,
         screen: Option<&Screen>,
         now: f64,
@@ -155,23 +154,17 @@ impl<R: Recognition> Menu<R> {
         }
 
         let continuing = matches!(self.reward, Reward::Present { seen, .. } if now - seen < PRESENT_TIMEOUT)
-            && matches!(group, "" | "daily");
+            && group == "daily";
         if !matches!(group, "present" | "claw" | "capsule") && !continuing {
             if !matches!(self.reward, Reward::Granted(at) if group.is_empty() && now - at < 10.) {
                 self.reward = Reward::Idle;
             }
             return Ok(false);
         }
-        if group.is_empty() && self.idle(frame, now, false) > 0 {
-            self.clear_reward();
-            return Ok(false);
-        }
         self.selection = None;
         self.trophy_sample = None;
         self.last_progress = Some(now);
-        if !group.is_empty() {
-            self.idle_checks = 0;
-        }
+        self.idle_checks = 0;
         if !input.enabled()? {
             self.clear_reward();
             self.state = "Menu input suspended".into();
@@ -230,7 +223,7 @@ impl<R: Recognition> Menu<R> {
                 };
                 let seen = if group == "present" { now } else { seen };
                 self.state = "Opening Brawlidays present".into();
-                if step == 6 && !group.is_empty() {
+                if step == 6 {
                     input.tap(CENTER)?;
                     self.reward = Reward::Present {
                         center,
@@ -240,7 +233,6 @@ impl<R: Recognition> Menu<R> {
                     };
                     (CENTER, 0.3)
                 } else {
-                    let step = if step == 6 { 0 } else { step };
                     finished = input.reward(swipe(center, turn + step))?;
                     self.reward = Reward::Present {
                         center,

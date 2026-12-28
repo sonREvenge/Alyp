@@ -13,6 +13,13 @@ const outcomes = new Map([
 export function matchResult(value) {
   const known = outcomes.get(value);
   if (known) return { ...known, label: t(known.label) };
+  const placement = /^(solo|duo)-rank-(10|[1-9])$/.exec(value);
+  if (placement) {
+    const draw = placement[1] === "solo" ? 5 : 3;
+    const position = Number(placement[2]);
+    const outcome = position < draw ? "win" : position === draw ? "draw" : "loss";
+    return { label: t("Rank {rank}", { rank: position }) + " (" + t(outcomes.get(outcome).label) + ")", outcome };
+  }
   const rank = /^rank-(\d{1,2})$/.exec(value);
   if (rank) return { label: t("Rank {rank}", { rank: rank[1] }), outcome: rank[1] === "1" ? "win" : "loss" };
   return { label: value && value !== "unknown" ? value : t("Unknown") };
@@ -20,7 +27,7 @@ export function matchResult(value) {
 
 export function trophyChange(trophies, details) {
   const confirmed = Number.isSafeInteger(trophies?.before) && Number.isSafeInteger(trophies?.after);
-  const amount = confirmed ? trophies.after - trophies.before : details?.trophy_delta;
+  const amount = confirmed ? trophies.after - trophies.before : details?.trophy_delta ?? trophies?.estimate;
   if (!Number.isSafeInteger(amount)) return null;
   const signed = formatNumber(amount, { signDisplay: "exceptZero" });
   return {

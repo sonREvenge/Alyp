@@ -47,6 +47,9 @@ impl Language {
             return text.into();
         }
         if let Some(rank) = raw
+            .strip_prefix("solo-")
+            .or_else(|| raw.strip_prefix("duo-"))
+            .unwrap_or(raw)
             .strip_prefix("rank-")
             .filter(|s| (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()))
         {

@@ -269,7 +269,7 @@ pub(super) fn page(db: &Connection, data: &Value, cache: &mut Option<Summary>) -
             format!(
                 "WITH raw AS (
                     SELECT brawler, count(*) AS games, sum({WIN}) AS victories,
-                        sum({LOSS}) AS defeats, sum(outcome IN ('draw', 'trio-rank-3')) AS draws,
+                        sum({LOSS}) AS defeats, sum(outcome IN ('draw', 'solo-rank-5', 'duo-rank-3', 'trio-rank-3')) AS draws,
                         sum({DURATION}) AS played, max({CLOCK}) AS ended
                     FROM matches WHERE {filter} GROUP BY brawler
                  )
@@ -337,7 +337,15 @@ pub(super) fn page(db: &Connection, data: &Value, cache: &mut Option<Summary>) -
                     details[&idx] = parsed;
                 }
                 if let Some(before) = row.get::<_, Option<i64>>(7)? {
-                    trophies[&idx] = json!({"before":before,"after":row.get::<_,Option<i64>>(8)?});
+                    let after = row.get::<_, Option<i64>>(8)?;
+                    trophies[&idx] = json!({"before":before,"after":after});
+                    if after.is_none()
+                        && let Ok(count) = u64::try_from(before)
+                        && let Some(delta) =
+                            super::showdown::estimate(&row.get::<_, String>(2)?, count)
+                    {
+                        trophies[&idx]["estimate"] = json!(delta);
+                    }
                 }
                 rows.push(Value::Array(cells(row, 6)?));
             }

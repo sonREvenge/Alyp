@@ -586,7 +586,7 @@ fn intro_ends_after_two_clear_frames_and_player_loss_waits_for_respawn() -> Resu
 
 #[test]
 fn automatic_mode_reads_the_event_when_play_is_pressed() -> Result<()> {
-    let (mut m, frame, mut controls) = fixture("wins=3")?;
+    let (mut m, frame, mut controls) = fixture("wins=4")?;
     for (index, (title, x, mode)) in [
         ("trio showdown", 0.56, TRIO),
         ("solo showdown", 0.56, SOLO),
@@ -605,12 +605,14 @@ fn automatic_mode_reads_the_event_when_play_is_pressed() -> Result<()> {
         m.matches.battle(t + 1., "Bull", &m.game_mode);
         m.reader.words = placement();
         m.evaluate(&frame, &mut controls, t + 10., t + 10., false)?;
-        let outcome = if mode == TRIO {
-            "trio-rank-2"
-        } else {
-            "rank-2"
+        let outcome = match mode {
+            SOLO => "solo-rank-2",
+            DUO => "duo-rank-2",
+            TRIO => "trio-rank-2",
+            _ => "rank-2",
         };
         assert_eq!(m.outcome.as_deref(), Some(outcome));
+        assert_eq!(m.matches.progress.wins, ((index + 1).min(3)) as u64);
     }
     Ok(())
 }
@@ -790,7 +792,7 @@ fn screen(m: &mut Menu<Recognizer>, group: &str, now: f64) {
 fn present_swipes_rotate_and_stop_as_soon_as_the_screen_changes() -> Result<()> {
     let (mut m, frame, mut input) = fixture("")?;
     for (i, label) in [
-        "present", "", "", "daily", "present", "", "daily", "present",
+        "present", "present", "present", "daily", "present", "present", "daily", "present",
     ]
     .iter()
     .enumerate()
@@ -821,10 +823,27 @@ fn present_swipes_rotate_and_stop_as_soon_as_the_screen_changes() -> Result<()> 
     assert_eq!(input.gestures.len(), 7);
     screen(&mut m, "present", 9.);
     m.evaluate(&frame, &mut input, 9., 9., false)?;
-    screen(&mut m, "", 20.);
-    m.evaluate(&frame, &mut input, 20., 20., false)?;
+    screen(&mut m, "", 10.);
+    m.evaluate(&frame, &mut input, 10., 10., false)?;
     assert!(!m.opening_reward());
     assert_eq!(input.gestures.len(), 8);
+    Ok(())
+}
+
+#[test]
+fn mega_quests_continues_a_present_only_until_play_returns() -> Result<()> {
+    let (mut m, frame, mut input) = fixture("")?;
+    screen(&mut m, "present", 1.);
+    m.evaluate(&frame, &mut input, 1., 1., false)?;
+    m.reader.words = vec![word("mega quests", 0.11, 0.05)];
+    screen(&mut m, "", 2.);
+    m.evaluate(&frame, &mut input, 2., 2., false)?;
+    assert_eq!(input.gestures.len(), 2);
+    m.reader.words.push(word("play", 0.85, 0.91));
+    screen(&mut m, "", 3.);
+    m.evaluate(&frame, &mut input, 3., 3., false)?;
+    assert_eq!(input.gestures.len(), 2);
+    assert!(!m.opening_reward());
     Ok(())
 }
 
