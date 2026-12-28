@@ -31,7 +31,7 @@ use objectives::{
 };
 use route::{Path, Planner, Route};
 pub(crate) use script::check_worker;
-pub use script::import;
+pub use script::{import, parse_playstyle, validate_playstyle};
 use std::sync::Arc;
 pub(crate) use support::{safe_landing, support_super};
 pub(crate) use targets::super_offset;

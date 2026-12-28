@@ -381,6 +381,10 @@ impl Host {
             {
                 Ok(false.into())
             }
+            "validatePlaystyle" => {
+                alyp_engine::strategy::validate_playstyle(text(&data, "code")?)?;
+                Ok(true.into())
+            }
             "workspaceFolder" | "historyFolder" | "recordingsFolder" => {
                 let directory = match cmd {
                     "workspaceFolder" => self.service.paths.workspace.clone(),

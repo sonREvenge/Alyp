@@ -12,7 +12,7 @@ pub type Region = [f64; 4];
 pub type Controls = BTreeMap<String, Point>;
 pub const TROPHY_REGION: Region = [0.36, 0.10, 0.64, 0.33];
 pub const MAX_PROFILE_BYTES: usize = 4 << 20;
-pub(crate) const MAX_PLAYSTYLE_BYTES: usize = 1 << 20;
+pub const MAX_PLAYSTYLE_BYTES: usize = 1 << 20;
 pub const MENU_MAX_AGE: f64 = 2.5;
 pub const BRAWL_BALL: &str = "brawl_ball";
 pub const SOLO: &str = "solo_showdown";
@@ -257,6 +257,8 @@ pub struct Settings {
     pub game_mode: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pyla_options: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub pyla_sources: BTreeMap<String, String>,
     pub pyla_styles: BTreeMap<String, String>,
     pub projectile_dodge: bool,
     pub emotes: bool,
@@ -311,6 +313,7 @@ impl Default for Settings {
             game_mode: "auto".into(),
             pyla_options: BTreeMap::new(),
             pyla_styles: BTreeMap::new(),
+            pyla_sources: BTreeMap::new(),
             projectile_dodge: false,
             emotes: false,
             spin_when_safe: false,
@@ -355,6 +358,7 @@ impl Settings {
                 "queue"
                     | "player_tag"
                     | "pyla_styles"
+                    | "pyla_sources"
                     | "pyla_options"
                     | "custom_priorities"
                     | "default_playstyle"
@@ -421,6 +425,14 @@ impl Settings {
                 .iter()
                 .all(|p| self.custom_priorities.iter().any(|a| a == p)),
             "Custom playstyle priorities must contain each action once"
+        );
+        ensure!(
+            self.pyla_sources
+                .iter()
+                .all(|(name, hash)| self.pyla_styles.contains_key(name)
+                    && hash.len() == 64
+                    && hash.bytes().all(|c| c.is_ascii_hexdigit())),
+            "Invalid Pyla playstyle library."
         );
         ensure!(
             self.pyla_options.len() <= 32

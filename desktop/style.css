@@ -1750,6 +1750,10 @@ input::-webkit-search-cancel-button {
 }
 .box.settings-card { padding: 20px; margin: 0; }
 .playstyles-page { container-type: inline-size; }
+.community { margin-top: 20px; overflow-wrap: anywhere; }
+.community > .tools { margin-bottom: 14px; }
+.community [role="combobox"] { width: auto; min-width: 130px; }
+.community .style-description p + p { color: var(--foreground); }
 .style-layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(270px, 2fr);

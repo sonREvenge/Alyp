@@ -156,6 +156,11 @@ async fn request(
     args: Value,
 ) -> Result<Value, String> {
     let state = state.inner().clone();
+    if cmd == "communityPlaystyles" {
+        return crate::community::list()
+            .await
+            .map_err(|e| workspace::message(&e));
+    }
     if cmd == "checkRelease" {
         return Ok(state.host.check_release().await);
     }

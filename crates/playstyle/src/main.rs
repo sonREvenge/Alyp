@@ -510,6 +510,22 @@ movement = (len(incoming_projectiles(0.3)),len(find_projectiles()))"#,
     }
 
     #[test]
+    fn rejects_filesystem_access_from_scripts() {
+        for source in [
+            "open('script.txt')",
+            "walls.tofile('script.txt')",
+            "walls.dump('script.txt')",
+            "import os; os.listdir('.')",
+        ] {
+            assert!(
+                Program::new(source)
+                    .and_then(|mut script| script.execute(&context(), |_| unreachable!()))
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
     fn rejects_bad_outputs() {
         for script in [
             "actions=['wrong']",

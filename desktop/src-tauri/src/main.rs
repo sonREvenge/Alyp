@@ -2,6 +2,7 @@
 
 mod benchmark;
 mod cli;
+mod community;
 mod host;
 mod http;
 mod integrations;

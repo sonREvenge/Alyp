@@ -1153,7 +1153,7 @@ function App() {
               active={status.active}
             />
           ) : page === "playstyles" ? (
-            <Playstyles stats={stats} openRoster={() => go("roster")} importStyle={() => api("importPylaStyle")} task={task} busy={busy} parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
+            <Playstyles api={api} stats={stats} openRoster={() => go("roster")} importStyle={() => api("importPylaStyle")} task={task} busy={busy} parsed={parsed} setProfile={editProfile} active={Boolean(status.active)} />
           ) : page === "logs" ? (
             <Logs
               request={api}

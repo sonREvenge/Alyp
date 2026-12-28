@@ -28,7 +28,19 @@ pub fn import(path: &Path) -> Result<Value> {
         TOO_LARGE
     );
     let raw = files::read_limited(path, MAX_PLAYSTYLE_BYTES as u64)?;
-    let text = std::str::from_utf8(&raw)?.trim_start_matches('\u{feff}');
+    let style = parse_playstyle(&raw)?;
+    validate_playstyle(style["code"].as_str().context("Missing script")?)?;
+    Ok(json!({"name":style["name"],"code":style["code"]}))
+}
+
+pub fn validate_playstyle(code: &str) -> Result<()> {
+    start(code).context("Invalid playstyle")?;
+    Ok(())
+}
+
+pub fn parse_playstyle(raw: &[u8]) -> Result<Value> {
+    ensure!(raw.len() <= MAX_PLAYSTYLE_BYTES, TOO_LARGE);
+    let text = std::str::from_utf8(raw)?.trim_start_matches('\u{feff}');
     const INVALID: &str = "Expected a Pyla JSON header with a name, followed by a script";
     let (meta, code) = text.split_once('\n').context(INVALID)?;
     let value: Value = serde_json::from_str(meta).context(INVALID)?;
@@ -43,8 +55,9 @@ pub fn import(path: &Path) -> Result<Value> {
             && !code.trim().is_empty(),
         INVALID
     );
-    start(code).context("Invalid playstyle")?;
-    Ok(json!({"name":name,"code":code}))
+    Ok(
+        json!({"name":name,"code":code,"author":value["author"],"description":value["description"],"gamemodes":value["gamemodes"]}),
+    )
 }
 
 fn response(worker: &mut Lines, deadline: Instant) -> Result<Value> {

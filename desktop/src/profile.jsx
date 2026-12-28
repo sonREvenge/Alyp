@@ -126,6 +126,11 @@ export function readProfile(profile) {
         !code.trim() || encoder.encode(code).length > 1024 * 1024)) {
       throw new Error(t("Invalid Pyla playstyle library."));
     }
+    const sources = doc.pyla_sources ?? {};
+    if (typeof sources !== "object" || Array.isArray(sources) ||
+      Object.entries(sources).some(([name, hash]) => !Object.hasOwn(library, name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/i.test(hash))) {
+      throw new Error(t("Invalid Pyla playstyle library."));
+    }
     const options = doc.pyla_options ?? {};
     if (typeof options !== "object" || Array.isArray(options) ||
       Object.entries(options).some(([name, values]) => !Object.hasOwn(library, name) || !validStyleOptions(values))) {

@@ -6,6 +6,7 @@ import { Dialog } from "../ui/Dialog";
 import { SearchField } from "../ui/SearchField";
 import { Dropdown } from "./dropdown";
 import { Checkbox } from "../ui/Checkbox";
+import { Community } from "./community";
 import { Disclosure } from "./disclosure";
 
 import { NumberSetting } from "./number-setting";
@@ -633,11 +634,22 @@ function RosterStyles({ stats, rules, library, disabled, openRoster, onChange })
   );
 }
 
-export function Playstyles({ parsed, stats, openRoster, setProfile, active, busy, task, importStyle }) {
+export function Playstyles({ api, parsed, stats, openRoster, setProfile, active, busy, task, importStyle }) {
   const { doc, error } = parsed;
   const rules = styleRules(doc ?? {});
   const priorities = doc?.custom_priorities ?? customActions.map(([action]) => action);
   const holdIndex = priorities.indexOf("hold");
+  const [community, setCommunity] = React.useState(false);
+  function install({ name, code, hash }, update = false) {
+    const library = doc.pyla_styles ?? {};
+    if (!update && Object.hasOwn(library, name)) throw new Error(t("A playstyle with this name already exists."));
+    if (!update && Object.keys(library).length >= 32) throw new Error(t("Remove a playstyle before importing another."));
+    const profile = { ...doc, pyla_styles: { ...library, [name]: code } };
+    if (hash) profile.pyla_sources = { ...doc.pyla_sources, [name]: hash };
+    const next = stringify(profile);
+    if (new TextEncoder().encode(next).length > 4 * 1024 * 1024) throw new Error(t("This profile is too large to save."));
+    setProfile(next);
+  }
   function applyButton(key) {
     const applied = rules.base === key;
     return (
@@ -652,19 +664,19 @@ export function Playstyles({ parsed, stats, openRoster, setProfile, active, busy
     <section className="page playstyles-page">
       <div className="tools spread">
         <h1>{t("Playstyles")}</h1>
-        <Button variant="outline" disabled={active || busy || !!error} onClick={() => task(async () => {
-          const selected = await importStyle();
-          if (!selected) return;
-          const library = doc.pyla_styles ?? {};
-          if (Object.hasOwn(library, selected.name)) throw new Error(t("A playstyle with this name already exists."));
-          if (Object.keys(library).length >= 32) throw new Error(t("Remove a playstyle before importing another."));
-          const next = stringify({ ...doc, pyla_styles: { ...library, [selected.name]: selected.code } });
-          if (new TextEncoder().encode(next).length > 4 * 1024 * 1024) throw new Error(t("This profile is too large to save."));
-          setProfile(next);
-        })}><Import aria-hidden="true" />{t("Import .pyla")}</Button>
+        <div className="tools">
+          <Button variant={community ? "default" : "outline"} aria-pressed={community} disabled={!!error}
+            onClick={() => setCommunity(!community)}>{t("Community")}</Button>
+          <Button variant="outline" disabled={active || busy || !!error} onClick={() => task(async () => {
+            const selected = await importStyle();
+            if (selected) install(selected);
+          })}><Import aria-hidden="true" />{t("Import .pyla")}</Button>
+        </div>
       </div>
       {error ? (
         <p role="alert">{error}</p>
+      ) : community ? (
+        <Community api={api} doc={doc} disabled={active || busy} install={install} task={task} />
       ) : (
         <>
           {active && <p role="status">{t("Stop the session to change playstyles.")}</p>}
@@ -685,7 +697,11 @@ export function Playstyles({ parsed, stats, openRoster, setProfile, active, busy
                           delete library[title];
                           const options = { ...doc.pyla_options };
                           delete options[title];
+                          const sources = { ...doc.pyla_sources };
+                          delete sources[title];
                           const next = { ...doc, pyla_styles: library };
+                          if (Object.keys(sources).length) next.pyla_sources = sources;
+                          else delete next.pyla_sources;
                           if (Object.keys(options).length) next.pyla_options = options;
                           else delete next.pyla_options;
                           setProfile(stringify(next));
