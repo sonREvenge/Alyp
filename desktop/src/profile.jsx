@@ -181,7 +181,7 @@ export function readProfile(profile) {
     ) {
       throw new Error(t("Manual selection must be true or false."));
     }
-    if (["camera_tracking", "read_badges", "projectile_dodge"].some(
+    if (["camera_tracking", "read_badges", "projectile_dodge", "emotes", "spin_when_safe"].some(
       key => doc[key] !== undefined && typeof doc[key] !== "boolean"
     ) || (doc.aim_mode !== undefined && !aimModes.some(([key]) => key === doc.aim_mode))
       || (doc.aim_delay_ms !== undefined &&

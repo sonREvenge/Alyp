@@ -598,6 +598,8 @@
     "Compensate for camera movement": "카메라 움직임 보정",
     "Read health and ammo bars": "체력 및 탄약 게이지 읽기",
     "Dodge incoming shots": "적의 공격 피하기",
+    "Use emotes when safe": "안전할 때 핀 사용",
+    "Spin when idle and safe": "안전하게 대기 중일 때 회전",
     "Aim compensation (ms)": "조준 보정(ms)",
     "Attack interval (s)": "공격 간격(초)",
     "Use brawler defaults": "브롤러 기본 설정 사용",

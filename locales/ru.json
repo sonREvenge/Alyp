@@ -653,6 +653,8 @@
     "Compensate for camera movement": "Учитывать движение камеры",
     "Read health and ammo bars": "Считывать шкалы здоровья и боеприпасов",
     "Dodge incoming shots": "Уклоняться от выстрелов",
+    "Use emotes when safe": "Использовать эмодзи вне опасности",
+    "Spin when idle and safe": "Крутиться на месте вне опасности",
     "Aim compensation (ms)": "Поправка прицела (мс)",
     "Attack interval (s)": "Интервал между атаками (с)",
     "Use brawler defaults": "Значения бойца по умолчанию",

@@ -489,6 +489,8 @@
     "Compensate for camera movement": "Kamera hareketini telafi et",
     "Read health and ammo bars": "Can ve cephane çubuklarını oku",
     "Dodge incoming shots": "Atışlardan kaç",
+    "Use emotes when safe": "Güvendeyken ifade kullan",
+    "Spin when idle and safe": "Güvendeyken beklerken dön",
     "Aim compensation (ms)": "Nişan düzeltmesi (ms)",
     "Attack interval (s)": "Saldırı aralığı (sn)",
     "Use brawler defaults": "Savaşçının varsayılan ayarlarını kullan",

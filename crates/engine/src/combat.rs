@@ -1,3 +1,4 @@
+mod gestures;
 mod supers;
 use crate::{
     hud,
@@ -92,6 +93,7 @@ impl Touch for SimulatedTouch {
 pub struct Combat {
     points: Controls,
     supers: supers::Supers,
+    gestures: gestures::Gestures,
     cooldowns: Cooldowns,
     last_action: f64,
     last_attack: f64,
@@ -181,6 +183,7 @@ impl Combat {
         Self {
             points: points.clone(),
             supers: Default::default(),
+            gestures: Default::default(),
             cooldowns: Cooldowns::default(),
             last_action: f64::NEG_INFINITY,
             last_attack: f64::NEG_INFINITY,
@@ -194,6 +197,7 @@ impl Combat {
     }
 
     pub fn reset(&mut self, touch: &mut dyn Touch) -> Result<()> {
+        self.gestures = Default::default();
         self.supers.reset();
         self.cooldowns.support = None;
         self.held = None;
@@ -224,8 +228,20 @@ impl Combat {
         if !fresh() {
             return self.suspend(touch);
         }
-        touch.movement(decision.direction, self.points["move"])?;
-        self.direction = decision.direction;
+        let (spin, tap) =
+            self.gestures
+                .plan(tick, decision, self.held.is_some() || self.supers.active());
+        let direction = decision.direction.or(spin);
+        touch.movement(direction, self.points["move"])?;
+        self.direction = direction;
+        if let Some(point) = tap {
+            if !fresh() {
+                return self.suspend(touch);
+            }
+            touch.tap(point, None)?;
+            self.last_action = tick.now;
+            return Ok(self.idle());
+        }
         if !fresh() {
             return self.suspend(touch);
         }

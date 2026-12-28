@@ -596,6 +596,8 @@
     "Compensate for camera movement": "カメラの動きを補正",
     "Read health and ammo bars": "HPと弾数のゲージを読み取る",
     "Dodge incoming shots": "敵の攻撃を回避",
+    "Use emotes when safe": "安全なときにピンズを使う",
+    "Spin when idle and safe": "安全な待機中に回転する",
     "Aim compensation (ms)": "照準補正（ミリ秒）",
     "Attack interval (s)": "攻撃間隔（秒）",
     "Use brawler defaults": "キャラクターの初期設定を使う",

@@ -537,6 +537,8 @@
     "Compensate for camera movement": "Compenser les mouvements de caméra",
     "Read health and ammo bars": "Lire les barres de vie et de munitions",
     "Dodge incoming shots": "Esquiver les tirs",
+    "Use emotes when safe": "Utiliser des émotes hors de danger",
+    "Spin when idle and safe": "Tourner sur place hors de danger",
     "Aim compensation (ms)": "Compensation de visée (ms)",
     "Attack interval (s)": "Intervalle entre les attaques (s)",
     "Use brawler defaults": "Valeurs par défaut du brawler",

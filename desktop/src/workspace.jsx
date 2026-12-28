@@ -415,6 +415,8 @@ export function SettingsPanel({
                 ["camera_tracking", t("Compensate for camera movement")],
                 ["read_badges", t("Read health and ammo bars")],
                 ["projectile_dodge", t("Dodge incoming shots")],
+                ["emotes", t("Use emotes when safe")],
+                ["spin_when_safe", t("Spin when idle and safe")],
               ].map(([key, label]) => (
                 <label key={key} className="checkbox-label">
                   <Checkbox checked={doc[key] ?? false} onCheckedChange={value => update(key, value)} />
