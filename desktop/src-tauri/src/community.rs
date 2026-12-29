@@ -6,7 +6,7 @@ use alyp_engine::{
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::Value;
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 use tokio::task::JoinSet;
 
 async fn get(path: &str, limit: usize) -> Result<Value> {
@@ -43,7 +43,8 @@ pub async fn list() -> Result<Value> {
         if entry["type"] != "file"
             || !entry["name"]
                 .as_str()
-                .is_some_and(|name| name.ends_with(".pyla"))
+                .and_then(|name| Path::new(name).extension())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pyla"))
         {
             continue;
         }

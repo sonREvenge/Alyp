@@ -3,6 +3,15 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::Path;
 
+/// A pasted UTF-8 BOM can follow blank lines. Keep leading whitespace and
+/// indentation intact when there is no marker to remove.
+pub fn strip_bom(mut text: &str) -> &str {
+    while let Some(rest) = text.trim_start().strip_prefix('\u{feff}') {
+        text = rest;
+    }
+    text
+}
+
 pub fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let source = File::open(path)?;
     let metadata = source.metadata()?;

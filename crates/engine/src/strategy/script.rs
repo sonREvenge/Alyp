@@ -16,12 +16,15 @@ use std::{
 };
 
 const TOO_LARGE: &str = "Playstyles cannot exceed 1 MiB";
+const INVALID_HEADER: &str = "The .pyla file must start with a valid JSON object.";
+const INVALID_NAME: &str = "The JSON header needs a valid “name” field (1–80 characters).";
+const MISSING_SCRIPT: &str = "Start the script on a new line after the JSON header.";
 
 pub fn import(path: &Path) -> Result<Value> {
     ensure!(
         path.extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("pyla")),
-        "Choose a .pyla playstyle"
+        "Choose a .pyla file"
     );
     ensure!(
         path.metadata()?.len() <= MAX_PLAYSTYLE_BYTES as u64,
@@ -29,35 +32,48 @@ pub fn import(path: &Path) -> Result<Value> {
     );
     let raw = files::read_limited(path, MAX_PLAYSTYLE_BYTES as u64)?;
     let style = parse_playstyle(&raw)?;
-    validate_playstyle(style["code"].as_str().context("Missing script")?)?;
+    validate_playstyle(style["code"].as_str().context(MISSING_SCRIPT)?)?;
     Ok(json!({"name":style["name"],"code":style["code"]}))
 }
 
 pub fn validate_playstyle(code: &str) -> Result<()> {
-    start(code).context("Invalid playstyle")?;
+    start(code).context("Alyp couldn’t load the playstyle script.")?;
     Ok(())
 }
 
 pub fn parse_playstyle(raw: &[u8]) -> Result<Value> {
     ensure!(raw.len() <= MAX_PLAYSTYLE_BYTES, TOO_LARGE);
-    let text = std::str::from_utf8(raw)?.trim_start_matches('\u{feff}');
-    const INVALID: &str = "Expected a Pyla JSON header with a name, followed by a script";
-    let (meta, code) = text.split_once('\n').context(INVALID)?;
-    let value: Value = serde_json::from_str(meta).context(INVALID)?;
-    let name = value["name"].as_str().context(INVALID)?.trim();
+    let text = std::str::from_utf8(raw).context("Save the playstyle as UTF-8.")?;
+    let text = files::strip_bom(text).trim_start();
+    // Let the JSON parser find the end of the header, even when it spans lines.
+    let mut stream = serde_json::Deserializer::from_str(text).into_iter::<Value>();
+    let Some(Ok(value @ Value::Object(_))) = stream.next() else {
+        bail!(INVALID_HEADER);
+    };
+    let name = value["name"].as_str().context(INVALID_NAME)?.trim();
     ensure!(
         !name.is_empty()
             && name.chars().count() <= 80
             && !name
                 .chars()
                 .any(|c| c.is_control() || c.is_whitespace() && c != ' ')
-            && !matches!(name, "__proto__" | "prototype" | "constructor")
-            && !code.trim().is_empty(),
-        INVALID
+            && !matches!(name, "__proto__" | "prototype" | "constructor"),
+        INVALID_NAME
     );
-    Ok(
-        json!({"name":name,"code":code,"author":value["author"],"description":value["description"],"gamemodes":value["gamemodes"]}),
-    )
+    let rest = text[stream.byte_offset()..].trim_start_matches([' ', '\t']);
+    let code = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix(['\n', '\r']))
+        .context(MISSING_SCRIPT)?;
+    let code = files::strip_bom(code);
+    ensure!(!code.trim().is_empty(), MISSING_SCRIPT);
+    Ok(json!({
+        "name": name,
+        "code": code,
+        "author": value["author"],
+        "description": value["description"],
+        "gamemodes": value["gamemodes"],
+    }))
 }
 
 fn response(worker: &mut Lines, deadline: Instant) -> Result<Value> {
@@ -445,17 +461,57 @@ mod tests {
     }
 
     #[test]
+    fn playstyle_headers_allow_blank_lines_and_preserve_the_script() -> Result<()> {
+        let code = "\r\n# Keep {braces} and indentation\r\nif True:\r\n    movement = (1, 0)";
+        for prefix in ["", "\r\n", "\n \t\n", "\u{feff}\r\n", " \n\u{feff}\t"] {
+            for newline in ["\n", "\r\n", "\r"] {
+                let raw = format!("{prefix}{{\"name\":\" Demo \"}} \t{newline}{code}");
+                let style = parse_playstyle(raw.as_bytes())?;
+                assert_eq!(style["name"], "Demo");
+                assert_eq!(style["code"], code);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reads_a_formatted_header_and_a_script_with_its_own_bom() -> Result<()> {
+        let header = json!({
+            "name": "Équipe",
+            "description": "Use \"}\" here",
+            "author": "Alex",
+            "settings": {"nested": [1, 2]},
+            "gamemodes": ["knockout"]
+        });
+        let raw = format!("\n{header:#}\r\n\u{feff}movement = (0, 0)");
+        let style = parse_playstyle(raw.as_bytes())?;
+        for field in ["name", "description", "author", "gamemodes"] {
+            assert_eq!(style[field], header[field]);
+        }
+        assert_eq!(style["code"], "movement = (0, 0)");
+        Ok(())
+    }
+
+    #[test]
     fn rejects_invalid_imports_before_execution() -> Result<()> {
+        for source in [
+            " \r\n\u{feff}",
+            "no header",
+            "junk\n{\"name\":\"Demo\"}\nmovement=(0,0)",
+            "{\"name\":\"bad\"\nmovement=(0,0)",
+            "{\"name\":\"bad\"} junk\nmovement=(0,0)",
+            "{\"name\":\"bad\"} movement=(0,0)",
+            "{\"name\":\"bad\"}\n",
+            "{\"name\":\"bad\"}\n\u{feff}\n\t",
+            "{}\nmovement=(0,0)",
+            "{\"name\":\"  \"}\nmovement=(0,0)",
+            "\r\n{\"name\":\"__proto__\"}\nmovement=(0,0)",
+        ] {
+            assert!(parse_playstyle(source.as_bytes()).is_err(), "{source:?}");
+        }
+        assert!(parse_playstyle(b"\xff\xfe").is_err());
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("style.pyla");
-        for source in [
-            "no header",
-            "{\"name\":\"bad\"}\n",
-            "{\"name\":\"__proto__\"}\nmovement=(0,0)",
-        ] {
-            fs::write(&file, source)?;
-            assert!(import(&file).is_err());
-        }
         fs::write(&file, vec![b'a'; MAX_PLAYSTYLE_BYTES + 1])?;
         assert_eq!(import(&file).unwrap_err().to_string(), TOO_LARGE);
         Ok(())
@@ -478,7 +534,7 @@ mod tests {
     #[ignore = "requires the built alyp-style companion"]
     fn real_worker_keeps_state_and_answers_gas_requests() -> Result<()> {
         let file = tempfile::tempdir()?;
-        let path = file.path().join("style.pyla");
+        let path = file.path().join("style.PYLA");
         let body = "assert options.get('example') == 7\n\
                     assert is_safe_landing((1200,540)) and not is_safe_landing((-10,540))\n\
                     assert escape_poison_gas() is None\n\
@@ -491,7 +547,7 @@ mod tests {
                     persistent_data['count'] = persistent_data.get('count', 0) + 1\n\
                     movement = (persistent_data['count'], time_now())\n\
                     if is_there_poison_gas(player_data)['left'] == 0: use_super()";
-        fs::write(&path, format!("{{\"name\":\"Demo\"}}\n{body}"))?;
+        fs::write(&path, format!("\r\n{{\"name\":\"Demo\"}}\n{body}"))?;
         let imported = import(&path)?;
         assert_eq!(imported["code"], body);
         let mut settings = Settings::parse("[[queue]]\nbrawler='Colt'")?;
