@@ -992,6 +992,14 @@
     "No accessible starting folder": "Erişilebilir bir başlangıç klasörü yok",
     "The destination folder does not exist": "Hedef klasör mevcut değil",
     "This file does not exist": "Bu dosya mevcut değil",
+    "The .pyla file must start with a valid JSON object.": ".pyla dosyası geçerli bir JSON nesnesiyle başlamalıdır.",
+    "The JSON header needs a valid “name” field (1–80 characters).": "JSON başlığında 1–80 karakterlik geçerli bir “name” alanı olmalıdır.",
+    "Start the script on a new line after the JSON header.": "Betiği JSON başlığından sonra yeni bir satırda başlatın.",
+    "Save the playstyle as UTF-8.": "Oyun tarzını UTF-8 olarak kaydedin.",
+    "Alyp couldn’t load the playstyle script.": "Alyp oyun tarzı betiğini yükleyemedi.",
+    "Playstyles cannot exceed 1 MiB": "Oyun tarzları 1 MiB boyutunu aşamaz.",
+    "This file is not a valid Pyla JSON queue.": "Bu dosya JSON biçiminde geçerli bir Pyla kuyruğu içermiyor.",
+    "Choose a Pyla match_history.csv file.": "Pyla’nın match_history.csv dosyasını seçin.",
     "Invalid filename": "Geçersiz dosya adı",
     "Response too large": "Yanıt çok büyük"
   }

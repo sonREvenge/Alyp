@@ -1099,6 +1099,14 @@
     "No accessible starting folder": "最初に開けるフォルダーがありません",
     "The destination folder does not exist": "保存先のフォルダーが存在しません",
     "This file does not exist": "このファイルは存在しません",
+    "The .pyla file must start with a valid JSON object.": ".pyla ファイルの先頭には有効な JSON オブジェクトが必要です。",
+    "The JSON header needs a valid “name” field (1–80 characters).": "JSON ヘッダーの「name」フィールドに 1～80 文字の有効な名前を指定してください。",
+    "Start the script on a new line after the JSON header.": "JSON ヘッダーの後で改行してからスクリプトを開始してください。",
+    "Save the playstyle as UTF-8.": "プレイスタイルを UTF-8 で保存してください。",
+    "Alyp couldn’t load the playstyle script.": "Alyp がプレイスタイルのスクリプトを読み込めませんでした。",
+    "Playstyles cannot exceed 1 MiB": "プレイスタイルのサイズは 1 MiB 以下にしてください。",
+    "This file is not a valid Pyla JSON queue.": "このファイルには有効な Pyla キューが JSON 形式で保存されていません。",
+    "Choose a Pyla match_history.csv file.": "Pyla の match_history.csv ファイルを選択してください。",
     "Invalid filename": "ファイル名が無効です",
     "Response too large": "応答データが大きすぎます"
   }

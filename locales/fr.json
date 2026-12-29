@@ -1061,6 +1061,14 @@
     "No accessible starting folder": "Aucun dossier de départ accessible",
     "The destination folder does not exist": "Le dossier de destination n’existe pas",
     "This file does not exist": "Ce fichier n’existe pas",
+    "The .pyla file must start with a valid JSON object.": "Le fichier .pyla doit commencer par un objet JSON valide.",
+    "The JSON header needs a valid “name” field (1–80 characters).": "L’en-tête JSON doit contenir un champ « name » valide (1 à 80 caractères).",
+    "Start the script on a new line after the JSON header.": "Commencez le script sur une nouvelle ligne après l’en-tête JSON.",
+    "Save the playstyle as UTF-8.": "Enregistrez le style de jeu en UTF-8.",
+    "Alyp couldn’t load the playstyle script.": "Alyp n’a pas pu charger le script du style de jeu.",
+    "Playstyles cannot exceed 1 MiB": "Les styles de jeu ne peuvent pas dépasser 1 Mio.",
+    "This file is not a valid Pyla JSON queue.": "Ce fichier ne contient pas de file Pyla valide au format JSON.",
+    "Choose a Pyla match_history.csv file.": "Choisissez un fichier match_history.csv de Pyla.",
     "Invalid filename": "Nom de fichier non valide",
     "Response too large": "Réponse trop volumineuse"
   }

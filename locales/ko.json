@@ -1101,6 +1101,14 @@
     "No accessible starting folder": "접근 가능한 시작 폴더가 없습니다",
     "The destination folder does not exist": "대상 폴더가 없습니다",
     "This file does not exist": "이 파일은 존재하지 않습니다",
+    "The .pyla file must start with a valid JSON object.": ".pyla 파일은 유효한 JSON 객체로 시작해야 합니다.",
+    "The JSON header needs a valid “name” field (1–80 characters).": "JSON 헤더의 “name” 필드에 1~80자의 유효한 이름을 입력하세요.",
+    "Start the script on a new line after the JSON header.": "JSON 헤더 뒤에 줄을 바꾸고 스크립트를 시작하세요.",
+    "Save the playstyle as UTF-8.": "플레이 스타일을 UTF-8로 저장하세요.",
+    "Alyp couldn’t load the playstyle script.": "Alyp에서 플레이 스타일 스크립트를 불러오지 못했습니다.",
+    "Playstyles cannot exceed 1 MiB": "플레이 스타일은 1 MiB를 초과할 수 없습니다.",
+    "This file is not a valid Pyla JSON queue.": "이 파일에는 유효한 JSON 형식의 Pyla 대기열이 없습니다.",
+    "Choose a Pyla match_history.csv file.": "Pyla의 match_history.csv 파일을 선택하세요.",
     "Invalid filename": "파일 이름이 올바르지 않습니다",
     "Response too large": "응답이 너무 큽니다"
   }
