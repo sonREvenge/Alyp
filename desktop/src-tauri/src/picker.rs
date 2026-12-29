@@ -1,4 +1,4 @@
-use alyp_engine::files::read_limited;
+use alyp_engine::files::{read_limited, strip_bom};
 use anyhow::{Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
@@ -186,9 +186,7 @@ pub fn profile(file: &Path) -> Result<Value> {
         file,
         alyp_engine::settings::MAX_PROFILE_BYTES as u64,
     )?)?;
-    Ok(
-        json!({"name":file.file_name().and_then(|n|n.to_str()),"profile":raw.trim_start_matches('\u{feff}')}),
-    )
+    Ok(json!({"name":file.file_name().and_then(|n|n.to_str()),"profile":strip_bom(&raw)}))
 }
 
 pub fn calibration(file: Option<&Path>) -> Result<Value> {

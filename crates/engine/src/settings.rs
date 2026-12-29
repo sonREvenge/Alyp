@@ -342,13 +342,13 @@ impl Settings {
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
-        let data: Value = toml::from_str(raw.trim_start_matches('\u{feff}'))
+        let data: Value = toml::from_str(files::strip_bom(raw))
             .map_err(|e: toml::de::Error| anyhow::anyhow!("Invalid profile. {}", e.message()))?;
         Self::from_value(data)
     }
 
     pub fn reset_preferences(raw: &str) -> Result<String> {
-        let mut profile: toml::Table = toml::from_str(raw.trim_start_matches('\u{feff}'))
+        let mut profile: toml::Table = toml::from_str(files::strip_bom(raw))
             .map_err(|e: toml::de::Error| anyhow::anyhow!("Invalid profile. {}", e.message()))?;
         let defaults = toml::Table::try_from(Self::default())?;
         profile.remove("objective_confidence");
@@ -732,9 +732,9 @@ pub fn import_pyla_queue(path: &Path) -> Result<Value> {
         bail!("Choose a Pyla queue under 1 MB.");
     }
     let bytes = files::read_limited(path, 1 << 20)?;
-    let input: Value =
-        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
-            .map_err(|_| anyhow::anyhow!("This file is not a valid Pyla JSON queue."))?;
+    const INVALID: &str = "This file is not a valid Pyla JSON queue.";
+    let raw = std::str::from_utf8(&bytes).context(INVALID)?;
+    let input: Value = serde_json::from_str(files::strip_bom(raw)).context(INVALID)?;
     let rows = input
         .get("items")
         .unwrap_or(&input)
@@ -914,6 +914,25 @@ wins = 5
         ] {
             assert_eq!(previous_wins(&invalid), None);
         }
+    }
+
+    #[test]
+    fn reads_profiles_and_queues_with_displaced_boms() -> Result<()> {
+        let prefix = "\u{feff} \r\n\u{feff}";
+        let profile = format!("{prefix}threads=2\n[[queue]]\nbrawler='Bull'\nwins=3");
+        assert_eq!(Settings::parse(&profile)?.threads, 2);
+        let reset = Settings::reset_preferences(&profile)?;
+        assert_eq!(Settings::parse(&reset)?.queue[0].wins, 3);
+
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("queue.json");
+        let queue = r#"[{"brawler":"Bull","push_until":500}]"#;
+        files::save(&path, format!("{prefix}{queue}").as_bytes())?;
+        assert_eq!(
+            import_pyla_queue(&path)?,
+            json!([{"brawler":"Bull","trophies":500}])
+        );
+        Ok(())
     }
 
     #[test]

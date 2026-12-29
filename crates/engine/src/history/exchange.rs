@@ -110,30 +110,42 @@ fn find_existing(
     })
 }
 
+fn column_name(field: &str) -> &str {
+    let name = files::strip_bom(field).trim_start();
+    // A displaced BOM makes the CSV reader treat the opening quote as data.
+    if name != field
+        && let Some(quoted) = name.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+    {
+        return quoted.trim();
+    }
+    name
+}
+
 pub(super) fn import(db: &mut Connection, path: &Path) -> Result<Value> {
-    let mut reader = csv::ReaderBuilder::new().flexible(true).from_path(path)?;
-    let fields = reader.headers()?.clone();
-    let index = |field: &str| fields.iter().position(|v| v == field);
+    const INVALID_HEADER: &str = "Choose a Pyla match_history.csv file.";
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .has_headers(false)
+        .trim(csv::Trim::All)
+        .from_path(path)?;
+    let mut rows = reader.records().filter(
+        |row| !matches!(row, Ok(record) if record.iter().all(|v| files::strip_bom(v).is_empty())),
+    );
+    let header = rows.next().transpose()?.context(INVALID_HEADER)?;
+    let fields: Vec<_> = header.iter().map(column_name).collect();
+    let index = |field: &str| fields.iter().position(|&v| v == field);
     ensure!(
         ["date_time", "brawler_name", "result"]
             .into_iter()
             .all(|field| index(field).is_some()),
-        "Choose a Pyla match_history.csv file."
+        INVALID_HEADER
     );
     let mut imported = 0;
     let mut updated = 0;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    for item in reader.records() {
+    for item in rows {
         let row = item.context("This file is not a valid Pyla match history.")?;
-        if row.iter().all(str::is_empty) {
-            continue;
-        }
-        let get = |key: &str| {
-            index(key)
-                .and_then(|i| row.get(i))
-                .unwrap_or_default()
-                .trim()
-        };
+        let get = |key: &str| index(key).and_then(|i| row.get(i)).unwrap_or_default();
         let line = row.position().map_or(0, |p| p.line());
         let invalid = || anyhow::anyhow!("Invalid Pyla match on line {line}.");
         let time = timestamps(get("date_time")).ok_or_else(invalid)?;
@@ -356,6 +368,19 @@ pub(super) fn export(
 mod tests {
     use super::*;
     use crate::history::open;
+
+    #[test]
+    fn skips_blank_rows_and_trims_pyla_history_headers() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut db = open(dir.path())?;
+        let file = dir.path().join("matches.csv");
+        let csv = " \t\r\n\u{feff}\r\n\u{feff}\"date_time\", brawler_name ,result\r\n \n2026-04-02,Bull, victory \n";
+        files::save(&file, csv.as_bytes())?;
+        assert_eq!(import(&mut db, &file)?, json!({"imported":1,"updated":0}));
+        files::save(&file, format!("unexpected\n{csv}").as_bytes())?;
+        assert!(import(&mut db, &file).is_err());
+        Ok(())
+    }
 
     #[test]
     fn imports_once_updates_offsets_and_rolls_back_invalid_files() -> Result<()> {

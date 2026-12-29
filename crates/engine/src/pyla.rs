@@ -24,7 +24,7 @@ pub fn import(folder: &Path) -> Result<Settings> {
             continue;
         }
         let bytes = files::read_limited(&path, 1 << 20)?;
-        let raw = std::str::from_utf8(&bytes)?.trim_start_matches('\u{feff}');
+        let raw = files::strip_bom(std::str::from_utf8(&bytes)?);
         let table: toml::Table =
             toml::from_str(raw).map_err(|_| anyhow::anyhow!("Invalid TOML in {name}.toml"))?;
         for (key, val) in table {
@@ -106,7 +106,7 @@ mod tests {
         let root = dir.path();
         fs::write(
             root.join("general_config.toml"),
-            "\u{feff}used_threads='auto'\nmax_fps='30'\nplayer_tag='private'",
+            "\r\n\u{feff}used_threads='auto'\nmax_fps='30'\nplayer_tag='private'",
         )?;
         fs::write(
             root.join("bot_config.toml"),
